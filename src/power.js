@@ -7,6 +7,13 @@ const options = {
   display: ["SUB_VIDEO", "VIDEOIDLE", 86400],
   sleep: ["SUB_SLEEP", "STANDBYIDLE", 86400],
 };
+const settingIds = {
+  min: "893dee8e-2bef-41e0-89c6-b55d0929964c",
+  max: "bc5038f7-23e0-4960-96da-33abaf5935ec",
+  display: "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e",
+  sleep: "29f6c1db-86da-48c5-9fdb-f2b67b1f44da",
+  boost: options.boost[1],
+};
 function plans(text) {
   return text.split(/\r?\n/).flatMap((line) => {
     const match = line.match(/([\da-f-]{36})\s+\((.*)\)\s*(\*)?\s*$/i);
@@ -21,7 +28,11 @@ function parseSettings(text) {
     /(?=^.*?[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})/gim,
   )) {
     for (const [key, [, alias]] of Object.entries(options)) {
-      if (!block.toLowerCase().includes(alias.toLowerCase())) continue;
+      if (
+        !block.toLowerCase().includes(settingIds[key]) &&
+        !new RegExp("\\b" + alias + "\\b", "i").test(block)
+      )
+        continue;
       const nums = (block.match(/0x[0-9a-f]+/gi) || [])
         .slice(-2)
         .map((x) => Number(x));
@@ -86,7 +97,14 @@ function manager(run) {
       const check = await inspect(id);
       for (const [k, v] of Object.entries(config.values))
         if (String(check.values[k]) !== String(v))
-          throw Error("Verification failed");
+          throw Error(
+            "Verification failed: " +
+              k +
+              " expected " +
+              v +
+              ", received " +
+              check.values[k],
+          );
       return id;
     } catch (e) {
       await run("/delete", id).catch(() => {});

@@ -48,3 +48,23 @@ test(
     });
   },
 );
+test(
+  "CIM inventory under ru-RU and en-US process cultures",
+  options,
+  async () => {
+    for (const locale of ["ru-RU", "en-US"]) {
+      const data = JSON.parse(
+        await windows.run(
+          `$culture=[Globalization.CultureInfo]::GetCultureInfo('${locale}');[Threading.Thread]::CurrentThread.CurrentCulture=$culture;[Threading.Thread]::CurrentThread.CurrentUICulture=$culture;` +
+            windows.script("inventory"),
+        ),
+      );
+      assert.match(data.build, /^\d+$/);
+      assert.ok(
+        data.volumes.some(
+          (v) => v.name === data.drive && Number.isFinite(v.size),
+        ),
+      );
+    }
+  },
+);

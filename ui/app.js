@@ -992,7 +992,10 @@ document.addEventListener("click", async (e) => {
     case "toggle": {
       const v = state.values[arg];
       return review({
-        [arg]: v == null ? Number(!definitions()[arg][4]) : 1 - v,
+        [arg]:
+          v == null
+            ? (recommend[arg] ?? Number(!definitions()[arg][4]))
+            : 1 - v,
       });
     }
     case "undo": {

@@ -99,7 +99,7 @@ const recommend = {
 function supported(k) {
   const n = Number(state.inventory.build);
   if (k === "compactView") return n >= 22000;
-  if (k === "seconds") return n >= 22631 || (n > 0 && n < 22000);
+  if (k === "seconds") return n >= 22631 || (n >= 14393 && n < 22000);
   if (k === "suggestions") return n > 0 && n < 22000;
   return true;
 }
@@ -532,7 +532,7 @@ function chooseScenario(k) {
       custom: [],
     }[k].filter((id) => !state.apps?.installed[id]),
   );
-  wizardDone = false;
+  wizardDone = true;
 }
 function wizardView() {
   const title = [

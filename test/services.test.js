@@ -12,6 +12,8 @@ test("RU and EN powercfg preserve active GUID, names and AC/DC", () => {
   for (const line of [text, "Power Scheme GUID: " + id + " (Balanced) *"])
     assert.equal(plans(line).find((x) => x.active).id, id);
   assert.deepEqual(parseSettings(block), { min: [5, 10] });
+  const hetero = block.replace("MIN", "MIN1").replace("05", "09");
+  assert.deepEqual(parseSettings(block + "\n" + hetero), { min: [5, 10] });
 });
 test("reject invalid CPU ranges, unavailable settings and untrusted plan labels", () => {
   const source = { id, values: { min: [5, 5], max: [90, 80] } };

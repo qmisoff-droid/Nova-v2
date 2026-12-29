@@ -214,6 +214,14 @@ async function operate(action, arg) {
           if (!list.length) throw Error("Empty");
           for (const [key, value] of list) {
             core.validate(key, value);
+            const build = Number(inventory.build);
+            if (
+              (key === "compactView" && !(build >= 22000)) ||
+              (key === "seconds" &&
+                !(build >= 22631 || (build >= 14393 && build < 22000))) ||
+              (key === "suggestions" && !(build > 0 && build < 22000))
+            )
+              throw Error("Unsupported");
             if (
               key === "power" &&
               !(await service.power.list()).some((x) => x.id === value)
