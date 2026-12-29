@@ -7,6 +7,14 @@ const { randomUUID } = require("node:crypto");
 const catalog = require("./catalog.json");
 const licenses = require("./licenses.json");
 const links = {
+  "Microsoft.DotNet.DesktopRuntime.8":
+    "https://dotnet.microsoft.com/en-us/download/dotnet/8.0",
+  "Microsoft.DotNet.DesktopRuntime.10":
+    "https://dotnet.microsoft.com/en-us/download/dotnet/10.0",
+  "Microsoft.DotNet.Runtime.10":
+    "https://dotnet.microsoft.com/en-us/download/dotnet/10.0",
+  "Guru3D.Afterburner": "https://www.msi.com/Landing/afterburner/afterburner",
+  "Maxon.CinebenchR23": "https://www.maxon.net/en/cinebench",
   rtss: "https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/",
   mark: "https://benchmarks.ul.com/3dmark",
   battle: "https://download.battle.net/",

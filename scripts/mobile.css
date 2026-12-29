@@ -1,0 +1,97 @@
+.preview-mark {
+  color: var(--pink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.window {
+  display: none;
+}
+@media (max-width: 750px) {
+  body:not(.compact) {
+    --side: 65px;
+  }
+  #frame {
+    padding: 9px;
+    gap: 12px;
+  }
+  aside {
+    padding: 8px;
+  }
+  main {
+    padding-right: 0;
+  }
+  header {
+    min-height: 77px;
+    gap: 6px;
+  }
+  .heading h1 {
+    font-size: 21px;
+  }
+  .subtitle {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .dashboard {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    min-height: auto;
+  }
+  .hero {
+    min-height: 205px;
+  }
+  .quicklist {
+    min-height: 175px;
+  }
+  #metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metric .ring {
+    width: 37px;
+  }
+  .plot {
+    min-height: 240px;
+  }
+  .sys {
+    min-height: 220px;
+  }
+  .item {
+    flex-wrap: wrap;
+  }
+  .item .actions {
+    flex-wrap: wrap;
+  }
+  .choices:not(.wrap) {
+    flex-wrap: wrap;
+  }
+  .choices:not(.wrap) > * {
+    min-width: 120px;
+  }
+  .grid:not(.dashboard) {
+    grid-template-columns: 1fr;
+  }
+  .block {
+    padding: 15px;
+  }
+  .block .line {
+    flex-wrap: wrap;
+  }
+  .search {
+    width: 100%;
+  }
+  .steps {
+    gap: 4px;
+  }
+  .steps button {
+    width: 29px;
+    height: 29px;
+  }
+  .warn.chip {
+    display: none;
+  }
+  #task:not(:empty),
+  #toast {
+    right: 10px;
+    bottom: 10px;
+    max-width: 90vw;
+  }
+}

@@ -36,3 +36,35 @@ for (const dep of ["lucide", "@fontsource-variable/manrope"])
     target + "/" + dep.split("/").pop() + ".txt",
   );
 require("./icon");
+const brands = require("simple-icons");
+const map = {
+  "Google.Chrome": "Googlechrome",
+  "Mozilla.Firefox": "Firefox",
+  "Brave.Brave": "Brave",
+  "Discord.Discord": "Discord",
+  "Telegram.TelegramDesktop": "Telegram",
+  "Valve.Steam": "Steam",
+  "EpicGames.EpicGamesLauncher": "Epicgames",
+  "OBSProject.OBSStudio": "Obsstudio",
+  "VideoLAN.VLC": "Vlcmediaplayer",
+  "Audacity.Audacity": "Audacity",
+  "Microsoft.VisualStudioCode": "Visualstudiocode",
+  "Guru3D.Afterburner": "Msi",
+  "GOG.Galaxy": "Gogdotcom",
+  "Microsoft.DotNet.Runtime.10": "Dotnet",
+  "Microsoft.DotNet.DesktopRuntime.10": "Dotnet",
+  "Microsoft.DotNet.DesktopRuntime.8": "Dotnet",
+  "7zip.7zip": "7zip",
+  "Notepad++.Notepad++": "Notepadplusplus",
+};
+const brandPaths = {};
+for (const [id, key] of Object.entries(map))
+  if (brands["si" + key]) brandPaths[id] = brands["si" + key].path;
+fs.appendFileSync(
+  target + "/icons.js",
+  ";const brands=" + JSON.stringify(brandPaths) + ";",
+);
+fs.copyFileSync(
+  "node_modules/simple-icons/LICENSE.md",
+  target + "/simple-icons.txt",
+);

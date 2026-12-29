@@ -1,20 +1,31 @@
-# The renderer sets the final title after receiving the desktop snapshot via IPC.
 $ErrorActionPreference = 'Stop'
-$app = Start-Process -FilePath '.\dist\NOVA-win32-x64\NOVA.exe' -PassThru
-try {
-    for ($i = 0; $i -lt 60; $i++) {
-        Start-Sleep -Milliseconds 500
-        $app.Refresh()
-        if ($app.HasExited) { throw 'NOVA exited during startup' }
-        if ($app.MainWindowTitle.StartsWith('NOVA ' + [char]0x00b7)) {
-            Write-Output 'Dashboard rendered with desktop data'
-            return
+foreach ($lang in @('ru','en')) {
+    $env:NOVA_LANGUAGE = $lang
+    $app = Start-Process -FilePath '.\dist\NOVA-win32-x64\NOVA.exe' -PassThru
+    try {
+        $ready = $false
+        for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            $app.Refresh()
+            if ($app.HasExited) { throw 'NOVA exited during startup' }
+            if ($app.MainWindowTitle.StartsWith('NOVA ' + [char]0x00b7)) {
+                if (($lang -eq 'en') -ne $app.MainWindowTitle.EndsWith('Overview')) { throw 'Incorrect language' }
+                $ready=$true
+                break
+            }
         }
-    }
-    throw 'NOVA dashboard did not finish loading'
-} finally {
-    if (!$app.HasExited) {
-        $null = $app.CloseMainWindow()
-        if (!$app.WaitForExit(5000)) { $app.Kill() }
+        if (!$ready) { throw 'NOVA dashboard did not finish loading' }
+        Start-Sleep -Seconds 10
+        $first = (Get-Process NOVA | Measure-Object CPU -Sum).Sum
+        Start-Sleep -Seconds 5
+        $processes = Get-Process NOVA
+        $memory = [math]::Round(($processes | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+        $cpu = [math]::Round((($processes | Measure-Object CPU -Sum).Sum - $first) * 20 / [Environment]::ProcessorCount, 2)
+        Write-Output "NOVA $lang Windows CI, Electron processes: $memory MiB working set, $cpu % CPU over 5s"
+    } finally {
+        if (!$app.HasExited) {
+            $null = $app.CloseMainWindow()
+            if (!$app.WaitForExit(5000)) { $app.Kill() }
+        }
     }
 }

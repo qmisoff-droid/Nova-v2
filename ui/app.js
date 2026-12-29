@@ -1,7 +1,13 @@
 const $ = (s) => document.querySelector(s);
 const pref = Object.assign(
   { lang: "ru", theme: "dark", hue: 317, compact: false, advanced: false },
-  JSON.parse(localStorage.getItem("nova") || "{}"),
+  (() => {
+    try {
+      return JSON.parse(localStorage.getItem("nova") || "{}");
+    } catch {
+      return {};
+    }
+  })(),
 );
 const t = (ru, en) => (pref.lang === "ru" ? ru : en);
 const esc = (value) =>
@@ -61,7 +67,9 @@ const pages = () => ({
   tweaks: ["SlidersHorizontal", t("Оптимизация", "Optimization")],
   store: ["Blocks", t("Приложения", "Apps")],
   diagnostics: ["HeartPulse", t("Диагностика", "Diagnostics")],
-  bench: ["Gauge", t("Бенчмарки", "Benchmarks")],
+  power: ["Zap", t("Питание", "Power")],
+  driverCenter: ["CircuitBoard", t("Драйверы", "Drivers")],
+  bench: ["Sparkles", t("Скоро", "Coming soon")],
   history: ["History", t("История", "History")],
   settings: ["Settings", t("Настройки", "Settings")],
 });
@@ -74,7 +82,10 @@ function problems() {
     ...(state.drivers || []).map(
       (d) => d.Name + " · " + d.ConfigManagerErrorCode,
     ),
-    ...(i.reboot
+    ...(state.health?.smart || [])
+      .filter((s) => s.predicted)
+      .map((s) => "SMART · " + s.name),
+    ...(i.reboot || state.reboot
       ? [t("Windows ожидает перезагрузки", "Windows requires a restart")]
       : []),
     ...(i.volumes || [])
@@ -90,9 +101,9 @@ function sidebar() {
   $("aside").innerHTML =
     `<div class="brand"><svg viewBox="0 0 42 36" width="38" height="34"><defs><linearGradient id="brand"><stop stop-color="#fff"/><stop offset="1" stop-color="var(--pink)"/></linearGradient></defs><path fill="url(#brand)" d="M1 32 12 4h8l10 17L36 4h6L32 32h-7L14 14 8 32Z"/><path fill="var(--pink)" d="m11 32 5-13 4 7-2 6z"/></svg><strong>NOVA</strong>${ib("fold", "PanelLeft", t("Меню", "Menu"))}</div>
  <div class="navlabel">${t("Главное", "Main")}</div>${["home", "setup", "tweaks", "store"].map(nav).join("")}
- <div class="navlabel">${t("Инструменты", "Tools")}</div>${["diagnostics", "bench", "history"].map(nav).join("")}
+ <div class="navlabel">${t("Инструменты", "Tools")}</div>${["power", "driverCenter", "diagnostics", "history", "bench"].map(nav).join("")}
  <div class="spacer"></div>${nav("settings")}
- <div class="version"><i></i><span>NOVA OS Toolkit</span><small>v2.0</small></div>`;
+ <div class="version"><i></i><span>NOVA OS Toolkit</span><small>v2.1</small></div>`;
 }
 function heading() {
   const alert = problems().length + state.events.filter((e) => !e.ok).length;
@@ -208,6 +219,14 @@ function detail(k) {
   const info = {
     cpu:
       row("CPU", a.model) +
+      row(
+        t("Ядра / потоки", "Cores / threads"),
+        count(i.cores) + " / " + count(i.threads),
+      ) +
+      row(
+        "NOVA · CPU / RAM",
+        count(a.novaCPU?.toFixed(1), "%") + " / " + count(a.novaMB, " MB"),
+      ) +
       row(t("Частота", "Frequency"), a.mhz ? a.mhz + " MHz" : na()) +
       row(
         t("Температура", "Temperature"),
@@ -215,9 +234,40 @@ function detail(k) {
       ),
     gpu:
       row("GPU", i.gpuModels?.join(", ")) +
+      row(t("Температура ядра", "Core temperature"), count(a.gpuTemp, " °C")) +
+      (i.video || [])
+        .map(
+          (d) =>
+            row(esc(d.Name), d.DriverVersion) +
+            row(
+              t("Экран", "Display"),
+              d.CurrentHorizontalResolution
+                ? d.CurrentHorizontalResolution +
+                    " × " +
+                    d.CurrentVerticalResolution +
+                    " · " +
+                    count(d.CurrentRefreshRate, " Hz")
+                : na(),
+            ),
+        )
+        .join("") +
       row(t("Макс. загрузка движка", "Busiest engine"), pc(a.gpu)) +
       row(t("Занято VRAM, всего", "VRAM in use, total"), gb(a.vram)),
-    ram: row("RAM", gb(a.capacity)) + row(t("Занято", "Used"), gb(a.used)),
+    ram:
+      row("RAM", gb(a.capacity)) +
+      (i.modules || [])
+        .map((d) =>
+          row(
+            esc(d.Manufacturer || "DIMM"),
+            gb(d.Capacity) +
+              " · " +
+              count(d.ConfiguredClockSpeed, " MT/s") +
+              " · " +
+              esc(d.PartNumber || ""),
+          ),
+        )
+        .join("") +
+      row(t("Занято", "Used"), gb(a.used)),
     disk: diskInfo(),
   };
   modal(
@@ -242,11 +292,13 @@ function render(reset = false) {
   const root = $("#content");
   root.innerHTML = {
     home,
-    setup,
-    tweaks,
+    setup: wizardView,
+    tweaks: tuning,
+    power: powerPage,
+    driverCenter,
     store,
     diagnostics,
-    bench: benchmarks,
+    bench: future,
     history: historyView,
     settings,
   }[page]();
@@ -300,6 +352,7 @@ const profileNames = () => ({
 });
 function definitions() {
   return {
+    ...extraDefs(),
     glass: [
       "Monitor",
       t("Прозрачность", "Transparency"),
@@ -379,6 +432,8 @@ function definitions() {
 function valueLabel(key, value) {
   if (value === undefined) return na();
   if (value === null) return t("По умолчанию", "Default");
+  if (key === "power" && state.power?.available.some((p) => p.id === value))
+    return state.power.available.find((p) => p.id === value).name;
   if (key === "power")
     return (
       {
@@ -396,7 +451,7 @@ function tweakRows(keys) {
   return keys
     .map((k) => {
       const [ico, name, group, desc, reverse] = definitions()[k],
-        v = state.values[k];
+        v = supported(k) ? state.values[k] : undefined;
       const last = state.history.find(
         (e) => e.id === k && e.state === "done" && !e.undoId,
       );
@@ -411,17 +466,8 @@ function tweakRows(keys) {
               v === undefined,
             );
       return item(
-        `<span class="titleico">${icon(ico, 17)}${name}</span> ${badge(valueLabel(k, v))}`,
-        group +
-          " · " +
-          desc +
-          (pref.advanced
-            ? "<br><code>" +
-              k +
-              " = " +
-              esc(v === undefined ? "—" : String(v)) +
-              "</code>"
-            : ""),
+        `<span class="titleico">${icon(ico, 17)}${name}</span> ${badge(esc(valueLabel(k, v)))}`,
+        group + " · " + desc + metadata(k),
         (last && last.value === v
           ? ib("undo:" + last.uid, "Undo2", t("Отменить", "Undo"))
           : "") + controls,
@@ -439,6 +485,14 @@ function changeRows(obj) {
     )
     .join("");
 }
+function filteredProfile() {
+  return Object.fromEntries(
+    Object.entries(state.profiles[profile]).filter(
+      ([k, v]) =>
+        k !== "power" || state.power?.available.some((x) => x.id === v),
+    ),
+  );
+}
 function profiles() {
   return section(
     t("Профили", "Profiles"),
@@ -452,25 +506,25 @@ function profiles() {
         ),
       )
       .join("")}</div>
- ${changeRows(state.profiles[profile])}<div class="actions end">${btn("review", t("Проверить и применить", "Review and apply"), "ListChecks", "primary")}</div>`,
+ ${changeRows(filteredProfile())}<div class="actions end">${btn("review", t("Проверить и применить", "Review and apply"), "ListChecks", "primary")}</div>`,
     "Layers",
   );
-}
-function tweaks() {
-  return `<section class="stack">${profiles()}${section(t("Настройки Windows", "Windows settings"), tweakRows(Object.keys(definitions())))}
- ${section(t("Обслуживание", "Maintenance"), item(t("Автозагрузка программ", "Startup apps"), t("Выберите приложения, которые будут запускаться при входе.", "Choose apps to start at sign-in."), openBtn("startup")) + item(t("Временные файлы", "Temporary files"), t("Освободите место в параметрах хранилища. Проверьте список перед удалением.", "Free space in Storage settings. Review files before deletion."), openBtn("storage")))}</section>`;
 }
 function appGrid() {
   const entries = state.catalog.filter(
     ([id, name, , , group]) =>
-      (category === "all" || category === group) &&
+      (category === "all" ||
+        category === group ||
+        (category === "favorites" && pref.favorites?.includes(id)) ||
+        (category === "installed" && state.apps?.installed[id]) ||
+        (category === "upgrades" && state.apps?.upgrades?.[id])) &&
       (name + " " + id).toLowerCase().includes(search.toLowerCase()),
   );
   return (
     entries
       .map(
         ([id, name, ico, c, group]) =>
-          `<button class="app ${selected.has(id) ? "selected" : ""}" data-action="pick:${id}" aria-pressed="${selected.has(id)}"><span class="tile" style="--c:${c}">${icon(ico, 23)}</span><div>${name}<small>${pref.advanced ? id : groups()[group]}</small></div>${icon(selected.has(id) ? "Check" : "Plus")}</button>`,
+          `<div class="appbox"><button class="app ${selected.has(id) ? "selected" : ""}" data-action="pick:${id}" aria-pressed="${selected.has(id)}"><span class="tile" style="--c:${c}">${brands[id] ? '<svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><path d="' + brands[id] + '"/></svg>' : icon(ico, 23)}</span><div>${name}<small>${state.apps?.upgrades?.[id] ? t("Обновить", "Upgrade") : esc(state.apps?.installed[id] || (pref.advanced ? id : groups()[group]))}</small></div>${icon(selected.has(id) ? "Check" : "Plus")}</button><div class="appmeta">${btn("site:" + id, esc(state.licenses?.[id]?.license || id), "ExternalLink", "terms")}${ib("favorite:" + id, "Star", t("Избранное", "Favorite"), pref.favorites?.includes(id) ? "starred" : "")}</div></div>`,
       )
       .join("") || `<p>${t("Ничего не найдено", "No matches")}</p>`
   );
@@ -478,6 +532,10 @@ function appGrid() {
 function groups() {
   return {
     all: t("Все", "All"),
+    monitor: t("Мониторинг", "Monitoring"),
+    favorites: t("Избранное", "Favorites"),
+    installed: t("Установлены", "Installed"),
+    upgrades: t("Обновления", "Updates"),
     web: t("Браузеры", "Browsers"),
     tools: t("Утилиты", "Tools"),
     chat: t("Общение", "Chat"),
@@ -488,6 +546,7 @@ function groups() {
 }
 function store() {
   return `<section class="panel block"><div class="line"><label class="search">${icon("Search")}<input id="search" value="${esc(search)}" placeholder="${t("Найти приложение", "Find an app")}"></label><div class="spacer"></div>
+ ${btn("apps", t("Проверить", "Check"), "RefreshCw")}${page === "store" && [...selected].some((id) => state.apps?.upgrades?.[id]) ? btn("upgrade", t("Обновить", "Upgrade"), "Upload") : ""}
  ${btn("install", t("Установить", "Install") + " · " + selected.size, "Download", "primary", !selected.size || state.inventory.winget === false)}</div>
  ${state.inventory.winget === false ? "<p>" + t("WinGet не найден. Установите «Установщик приложений» из Microsoft Store.", "WinGet missing. Install App Installer from Microsoft Store.") + "</p>" : ""}
  <div class="choices wrap">${Object.entries(groups())
@@ -495,7 +554,7 @@ function store() {
      btn("category:" + k, v, "", category === k ? "selected" : ""),
    )
    .join("")}</div>
- <div id="apps">${appGrid()}</div></section>`;
+ ${!state.apps && ["installed", "upgrades"].includes(category) ? note(t("Нажмите «Проверить» для поиска через WinGet.", "Select Check to query WinGet.")) : ""}${state.apps && state.apps.upgrades === null ? note(t("Не удалось получить обновления.", "Upgrade list unavailable.")) : ""}<div id="apps">${appGrid()}</div><div class="line wrap end"><small>${t("На сайте издателя", "Publisher downloads")}</small>${btn("site:rtss", "RTSS", "ArrowUpRight")}${btn("site:mark", "3DMark", "ArrowUpRight")}${btn("site:battle", "Battle.net", "ArrowUpRight")}</div></section>`;
 }
 function diskInfo() {
   const i = state.inventory;
@@ -550,7 +609,7 @@ function updates() {
   );
 }
 function diagnostics() {
-  return `<section class="stack">${section(t("Накопители", "Storage"), diskInfo() + `<div class="end">${btn("scan", t("Обновить", "Refresh"), "RefreshCw")}</div>`, "HardDrive")}
+  return `<section class="stack">${healthPanel()}${panel("DISM · SFC", item("DISM", t("Хранилище компонентов", "Component store"), btn("dism", t("Анализ", "Analyze"), "ScanLine") + btn("repair", t("Восстановить", "Repair"), "RotateCcw")) + item("SFC /scannow", t("Сначала выполните SFC /verifyonly ниже.", "Run SFC /verifyonly below first."), btn("fixSfc", t("Исправить", "Repair"), "ShieldCheck")), "ShieldCheck")}${section(t("Накопители", "Storage"), diskInfo() + `<div class="end">${btn("scan", t("Обновить", "Refresh"), "RefreshCw")}</div>`, "HardDrive")}
  ${section(t("Обновления и драйверы", "Updates and drivers"), updates(), "Download")}
  ${section(
    t("Системные инструменты", "System tools"),
@@ -581,83 +640,8 @@ function diagnostics() {
    "ShieldCheck",
  )}</section>`;
 }
-function setup() {
-  const titles = [
-    t("Обновления и драйверы", "Updates and drivers"),
-    t("Активация Windows", "Activate Windows"),
-    t("Установка приложений", "Install apps"),
-    t("Конфиденциальность и оформление", "Privacy and appearance"),
-    t("Питание, игры и автозагрузка", "Power, games and startup"),
-    t("Итоговый отчёт", "Summary"),
-  ];
-  const i = state.inventory;
-  const body = [
-    () => section(titles[step], updates()),
-    () =>
-      section(
-        titles[step],
-        item(
-          t("Статус лицензии", "License status"),
-          i.license == null
-            ? na()
-            : i.license === 1
-              ? t("Активирована", "Activated")
-              : t("Проверьте активацию", "Check activation") +
-                " · " +
-                i.license,
-          btn("scan", t("Обновить", "Refresh"), "RefreshCw"),
-        ) +
-          item(
-            t("Ключ или цифровая лицензия", "Product key or digital license"),
-            t(
-              "Введите ключ только в системном окне Windows.",
-              "Enter your key only in Windows Settings.",
-            ),
-            openBtn("activation"),
-          ),
-      ),
-    store,
-    () =>
-      section(titles[step], tweakRows(["ads", "dark", "glass", "extensions"])),
-    () =>
-      profiles() +
-      section(
-        titles[step],
-        tweakRows(["power", "game", "record", "startup"]) +
-          item(
-            t("Другие программы", "Other apps"),
-            "Windows",
-            openBtn("startup"),
-          ),
-      ),
-    () =>
-      section(
-        titles[step],
-        `<p>${t("Действия NOVA с начала мастера. Изменения в системных окнах не отслеживаются.", "NOVA actions since starting setup. External changes are not tracked.")}</p>` +
-          eventsSince(sessionStart) +
-          changeHistory(sessionStart) +
-          btn("export", t("Сохранить отчёт", "Save report"), "Save"),
-      ),
-  ][step]();
-  return `<section class="stack"><div class="panel block"><div class="steps">${titles.map((v, i) => btn("step:" + i, String(i + 1), "", step === i ? "selected" : "")).join("")}</div><div class="line"><h3>${titles[step]}</h3><div class="spacer"></div>${step ? btn("step:" + (step - 1), t("Назад", "Back"), "ChevronLeft") : ""}${btn(step === 5 ? "finish" : "step:" + (step + 1), (step === 5 ? t("Завершить", "Finish") : t("Далее", "Next")) + icon("ArrowRight"), "", "primary")}</div></div>${body}</section>`;
-}
-function benchmarks() {
-  return `<section class="stack"><div class="panel block"><div class="choices">${Object.keys(
-    stats(),
-  )
-    .map((k) =>
-      btn(
-        "bench:" + k,
-        k === "disk" ? t("Диски", "Storage") : k.toUpperCase(),
-        stats()[k][0],
-        k === bench ? "selected" : "",
-      ),
-    )
-    .join("")}</div>
- <div class="soon">${icon(stats()[bench][0], 55)}<h2>${stats()[bench][1]}</h2>${badge(t("Скоро · Coming soon", "Coming soon"))}<p>${t("Тесты и стресс-нагрузки появятся в следующей версии.", "Tests and stress workloads are planned for a future release.")}</p><small>${{ cpu: "CPU-Z", gpu: "3DMark", ram: "MemTest86", disk: "SSD / HDD" }[bench]}</small></div></div><div class="grid">${section(t("Температура", "Temperature"), "<p>" + t("Нет записей", "No records") + "</p>", "Thermometer")}${section(t("История тестов", "Test history"), "<p>" + t("Нет результатов", "No results") + "</p>", "History")}</div></section>`;
-}
-
 const actions = () => ({
+  ...moreActions(),
   scan: t("Сведения о системе", "System information"),
   settings: t("Настройки", "Settings"),
   drivers: t("Проверка устройств", "Device check"),
@@ -669,6 +653,19 @@ const actions = () => ({
   package: "WinGet",
 });
 const errors = () => ({
+  Unsupported: t("Параметр недоступен на этом ПК.", "Unsupported on this PC."),
+  Range: t(
+    "Проверьте диапазоны и минимальное значение CPU.",
+    "Check input ranges and CPU minimum.",
+  ),
+  Analyze: t(
+    "Сначала запустите соответствующую проверку SFC или DISM.",
+    "Run the matching SFC or DISM scan first.",
+  ),
+  timeout: t(
+    "Превышено время ожидания. Повторите проверку.",
+    "Timed out. Retry the check.",
+  ),
   Windows: t(
     "Доступно в приложении для Windows",
     "Available in the Windows app",
@@ -779,7 +776,7 @@ function settings() {
         ),
       ) +
       item(
-        "NOVA OS Toolkit · 2.0.0",
+        "NOVA OS Toolkit · 2.1.0",
         t(
           "Настройки и журнал сохраняются на этом ПК. Телеметрия не отправляется.",
           "Preferences and history stay on this PC. No telemetry is sent.",
@@ -816,12 +813,23 @@ async function request(action, arg) {
               ". Check history for partial changes.",
             )
           : "";
-    toast((errors()[result.error] || errors().failed) + more);
+    toast(
+      (actions()[action] ? actions()[action] + " · " : "") +
+        (errors()[result.error] || errors().failed) +
+        more,
+    );
     return false;
   }
   if (action === "export" && !result.data) return false;
-  if (!["open", "window", "cancel"].includes(action))
-    toast(t("Готово", "Done"));
+  if (!["open", "site", "pagefile", "window", "cancel"].includes(action))
+    toast(
+      action === "importDriver"
+        ? t(
+            "PnPUtil завершён. Проверьте версию драйвера.",
+            "PnPUtil finished. Check the active version.",
+          )
+        : t("Готово", "Done"),
+    );
   return true;
 }
 function review(data) {
@@ -846,7 +854,7 @@ function review(data) {
 }
 function showTask() {
   $("#task").innerHTML = job
-    ? `<div>${actions()[job.action]} ${esc(definitions()[job.label]?.[1] || job.label)} · ${job.i + 1}/${job.total}<progress ${job.total > 1 ? 'value="' + job.i + '" max="' + job.total + '"' : ""}></progress></div>${["restore", "sfc", "undo"].includes(job.action) ? "" : btn("cancel", ["install", "apply"].includes(job.action) ? t("После текущего", "Stop after current") : t("Отменить", "Cancel"))}`
+    ? `<div>${actions()[job.action]} ${esc(definitions()[job.label]?.[1] || job.label)} · ${job.i + 1}/${job.total}<progress ${job.total > 1 ? 'value="' + job.i + '" max="' + job.total + '"' : ""}></progress></div>${!["scan", "devices", "apps", "offers", "network", "drivers", "health", "install", "upgrade", "apply"].includes(job.action) ? "" : btn("cancel", ["install", "upgrade", "apply"].includes(job.action) ? t("После текущего", "Stop after current") : t("Отменить", "Cancel"))}`
     : "";
 }
 function refresh() {
@@ -896,7 +904,19 @@ document.addEventListener("click", async (e) => {
   const close = () => $("dialog").close();
   switch (action) {
     case "go":
+      if (arg === "setup" && !wizardDone) {
+        chooseScenario(scenario);
+        wizardDone = true;
+        sessionStart = Date.now();
+      }
       page = arg;
+      if (
+        arg === "driverCenter" &&
+        state.devices == null &&
+        state.windows &&
+        !job
+      )
+        request("devices");
       hover = null;
       return render(true);
     case "win":
@@ -947,6 +967,7 @@ document.addEventListener("click", async (e) => {
       step = Number(arg);
       return render(true);
     case "finish":
+      wizardDone = false;
       step = 0;
       page = "home";
       sessionStart = Date.now();
@@ -964,19 +985,10 @@ document.addEventListener("click", async (e) => {
       selected.has(arg) ? selected.delete(arg) : selected.add(arg);
       return render();
     case "review":
-      return review(state.profiles[profile]);
+      return review(filteredProfile());
     case "plans":
-      return modal(
-        t("Питание", "Power plan"),
-        Object.entries(state.schemes)
-          .map(([k, v]) =>
-            btn("power:" + k, valueLabel("power", v), "Zap", "plan"),
-          )
-          .join(""),
-      );
-    case "power":
-      close();
-      return review({ power: state.schemes[arg] });
+      page = "power";
+      return render(true);
     case "toggle": {
       const v = state.values[arg];
       return review({
@@ -1019,8 +1031,12 @@ document.addEventListener("click", async (e) => {
     case "cancel":
     case "drivers":
       return request(action, arg);
+    default:
+      return customAction(action, arg);
   }
-  localStorage.setItem("nova", JSON.stringify(pref));
+  try {
+    localStorage.setItem("nova", JSON.stringify(pref));
+  } catch {}
   showTask();
   render();
 });
@@ -1033,6 +1049,7 @@ async function init() {
   if (window.nova) {
     const result = await window.nova.request("init");
     Object.assign(state, result.data);
+    if (["ru", "en"].includes(state.language)) pref.lang = state.language;
     window.nova.listen(incoming);
   } else {
     window.nova = { request: async () => ({ error: "Windows" }) };

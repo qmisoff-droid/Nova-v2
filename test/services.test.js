@@ -87,3 +87,66 @@ test("Windows inventory, health and PowerShell syntax", opts, async () => {
   assert.ok(devices.length && Array.isArray(devices[0].ids));
   assert.ok(Array.isArray((await service.collect("health")).processes));
 });
+test("every store entry has a verified HTTPS destination", () => {
+  for (const [id] of catalog) assert.match(service.link(id), /^https:\/\//);
+});
+const isolated = {
+  skip: process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true",
+};
+test(
+  "temporary HKCU key restores absent DWORD and deletes its fixture",
+  isolated,
+  async () => {
+    const w = require("../src/windows"),
+      { journal } = require("../src/core");
+    const key = "Software\\NOVA-CI-" + require("node:crypto").randomUUID();
+    const original = w.registry.glass;
+    w.registry.glass = [key, "Fixture"];
+    const db = { data: [], save() {} },
+      adapter = w.settings({ isPackaged: false }),
+      changes = journal(adapter, db);
+    try {
+      assert.equal(await adapter.read("glass"), null);
+      await changes.change("glass", 1, undefined, null);
+      assert.equal(await adapter.read("glass"), 1);
+      await changes.undo(db.data[0].uid);
+      assert.equal(await adapter.read("glass"), null);
+    } finally {
+      w.registry.glass = original;
+      await w.run(
+        "[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('" +
+          key +
+          "',$false)",
+      );
+    }
+  },
+);
+test(
+  "clone an inactive CI plan, verify AC/DC and remove that copy only",
+  isolated,
+  async () => {
+    const current = await service.power.inspect();
+    const values = current.values.display
+      ? { display: [600, 300] }
+      : { min: [5, 5] };
+    const id = await service.power.create({
+      name: "Custom",
+      base: current.id,
+      values,
+    });
+    try {
+      assert.notEqual(id, current.id);
+      const check = await service.power.inspect(id);
+      assert.deepEqual(
+        check.values[Object.keys(values)[0]],
+        Object.values(values)[0],
+      );
+      assert.equal(check.available.find((x) => x.active).id, current.id);
+    } finally {
+      if (id !== current.id)
+        await require("node:util").promisify(
+          require("node:child_process").execFile,
+        )(service.native("powercfg.exe"), ["/delete", id]);
+    }
+  },
+);

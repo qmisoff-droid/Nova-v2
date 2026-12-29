@@ -13,7 +13,7 @@ async function build() {
     overwrite: true,
     prune: false,
     ignore:
-      /^\/(?:node_modules|test|scripts|\.github|dist|\.git|README\.md|package-lock\.json)(\/|$)/,
+      /^\/(?:node_modules|test|scripts|\.github|dist|\.git|docs|README\.md|package-lock\.json)(\/|$)/,
   });
   console.log(folder);
 }

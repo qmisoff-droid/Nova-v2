@@ -260,6 +260,7 @@ async function request(action, arg) {
       ...snapshot(),
       catalog,
       registry: windows.registry,
+      language: process.env.NOVA_LANGUAGE,
       licenses: require("./licenses.json"),
       windows: isWindows,
       profiles: core.profiles,

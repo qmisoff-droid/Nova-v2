@@ -1095,3 +1095,187 @@ progress {
     display: none;
   }
 }
+.nav {
+  padding-block: 10px;
+  min-height: 42px;
+}
+.navlabel {
+  margin-top: 16px;
+}
+aside {
+  gap: 3px;
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.block .line,
+.actions {
+  flex-wrap: wrap;
+}
+.meta,
+code {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+code {
+  user-select: text;
+  color: var(--pink);
+}
+.note {
+  margin: 12px 0;
+}
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+summary > svg {
+  color: var(--pink);
+}
+summary span:nth-child(2) {
+  flex: 1;
+}
+summary:hover {
+  color: var(--pink);
+}
+.planrow {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(2, minmax(100px, 1fr));
+  align-items: center;
+  gap: 14px;
+  padding-block: 9px;
+}
+.planrow b {
+  color: var(--muted);
+  font-weight: 550;
+}
+.planrow input,
+select {
+  min-width: 0;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+.picks,
+.roadmap {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  margin-top: 16px;
+}
+.picks label {
+  padding: 10px;
+  background: var(--soft);
+  border-radius: 11px;
+  cursor: pointer;
+}
+.roadmap {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+}
+.roadmap .panel {
+  background:
+    radial-gradient(ellipse at 98% -30%, var(--glow), transparent 70%),
+    var(--card);
+}
+.roadmap h3 {
+  margin: 14px 0 5px;
+}
+.roadmap .line {
+  color: var(--pink);
+  justify-content: space-between;
+}
+.appbox {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+.appbox .app {
+  background: transparent;
+  width: 100%;
+  border: none;
+  min-height: 76px;
+  padding: 13px;
+}
+.appbox .app.selected,
+.appbox .app:hover {
+  background: var(--glow);
+}
+.appmeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 9px;
+  border-top: 1px solid var(--line);
+}
+.terms {
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  border: 0;
+  text-align: left;
+  padding: 6px;
+}
+.starred svg {
+  fill: var(--pink);
+  color: var(--pink);
+}
+@media (max-height: 790px) {
+  .brand {
+    height: 44px;
+  }
+  .nav {
+    min-height: 35px;
+    padding-block: 7px;
+  }
+  .navlabel {
+    margin-top: 10px;
+  }
+  .version {
+    margin: 0;
+    padding-top: 9px;
+  }
+}
+@media (max-width: 750px) {
+  .roadmap {
+    grid-template-columns: 1fr;
+  }
+  .planrow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .planrow span {
+    grid-column: span 2;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .row b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .actions {
+    max-width: 100%;
+  }
+  .item {
+    flex-wrap: wrap;
+  }
+  .planrow input,
+  select {
+    width: 100%;
+  }
+}
