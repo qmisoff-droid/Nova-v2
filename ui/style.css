@@ -1086,3 +1086,12 @@ progress {
     padding-inline: 0;
   }
 }
+.status.chip {
+  color: var(--ok);
+  background: var(--card);
+}
+@media (max-width: 1080px) {
+  .status.chip {
+    display: none;
+  }
+}

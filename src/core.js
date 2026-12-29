@@ -81,10 +81,11 @@ function store(folder) {
 function journal(adapter, db) {
   const { data } = db;
   const save = () => db.save();
-  async function change(id, value, undoId) {
+  async function change(id, value, undoId, expected) {
     validate(id, value, !!undoId);
     const before = await adapter.read(id);
     validate(id, before, true);
+    if (expected !== undefined && before !== expected) throw Error("Conflict");
     const source = undoId && data.find((e) => e.uid === undoId);
     if (
       undoId &&

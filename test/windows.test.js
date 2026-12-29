@@ -28,12 +28,19 @@ test(
   options,
   async () => {
     await new Promise((resolve, reject) => {
-      const stop = windows.sensors((data) => {
-        clearTimeout(timer);
-        stop();
-        if ("gpu" in data && "down" in data) resolve();
-        else reject(Error("Unexpected sensor shape"));
-      });
+      const stop = windows.sensors(
+        (data) => {
+          clearTimeout(timer);
+          stop();
+          if ("gpu" in data && "down" in data) resolve();
+          else reject(Error("Unexpected sensor shape"));
+        },
+        (error) => {
+          clearTimeout(timer);
+          stop();
+          reject(error);
+        },
+      );
       const timer = setTimeout(() => {
         stop();
         reject(Error("No sensor data"));

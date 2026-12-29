@@ -13,14 +13,14 @@ const winget = path.join(
   "winget.exe",
 );
 const prelude =
-  '$ErrorActionPreference="Stop";[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);';
+  '$ErrorActionPreference="Stop";$ProgressPreference="SilentlyContinue";[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);';
 function args(code) {
   return [
     "-NoLogo",
     "-NoProfile",
     "-NonInteractive",
-    "-Command",
-    prelude + code,
+    "-EncodedCommand",
+    Buffer.from(prelude + code, "utf16le").toString("base64"),
   ];
 }
 async function run(code, options = {}) {
@@ -34,16 +34,19 @@ async function run(code, options = {}) {
 }
 const script = (name) =>
   fs.readFileSync(path.join(__dirname, name + ".ps1"), "utf8");
-function sensors(receive) {
+function sensors(receive, reportError = () => {}) {
   let timer,
     child,
     closed = false;
   function start() {
     child = spawn(ps, args(script("sensors")), {
       windowsHide: true,
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    child.on("error", () => {});
+    child.on("error", reportError);
+    child.stderr.on("data", (chunk) =>
+      reportError(new Error(chunk.toString())),
+    );
     createInterface({ input: child.stdout }).on("line", (line) => {
       try {
         receive(JSON.parse(line));

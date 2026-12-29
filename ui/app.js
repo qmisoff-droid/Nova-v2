@@ -96,11 +96,15 @@ function sidebar() {
 }
 function heading() {
   const alert = problems().length + state.events.filter((e) => !e.ok).length;
+  const scanned =
+    state.inventory.windows &&
+    state.inventory.disks?.length &&
+    state.drivers !== null;
   $("header").innerHTML =
     `<div class="heading"><h1>${page === "home" ? t("Обзор системы", "System overview") : pages()[page][1]}</h1>
- <div class="subtitle">${esc(state.latest.host)}<em>·</em>${esc(state.inventory.windows || (state.windows ? t("Загрузка Windows…", "Loading Windows…") : t("Режим просмотра", "Preview mode")))}</div></div>
+ <div class="subtitle">${esc(state.latest.host)}<em>·</em>${esc(state.inventory.windows || (state.windows ? (state.events.some((e) => e.action === "scan" && !e.ok) ? na() : t("Загрузка Windows…", "Loading Windows…")) : t("Режим просмотра", "Preview mode")))}</div></div>
  <div class="spacer"></div>
- ${alert ? btn("notifications", alert + " " + t("увед.", "alerts"), "TriangleAlert", "warn chip") : ""}
+ ${alert ? btn("notifications", alert + " " + t("увед.", "alerts"), "TriangleAlert", "warn chip") : scanned ? btn("notifications", t("Нет предупреждений", "No alerts"), "ShieldCheck", "status chip") : ""}
  ${ib("scan", "RefreshCw", t("Обновить", "Refresh"), "round " + (job?.action === "scan" ? "spin" : ""))}
  ${ib("notifications", "Bell", t("Уведомления", "Notifications"), "round " + (alert ? "dot" : ""))}
  <div class="window">${ib("win:min", "Minus", t("Свернуть", "Minimize"))}${ib("win:max", "Square", t("Развернуть", "Maximize"))}${ib("win:close", "X", t("Закрыть", "Close"))}</div>`;
@@ -246,6 +250,18 @@ function render(reset = false) {
     history: historyView,
     settings,
   }[page]();
+  root.querySelectorAll(".toggle").forEach((control) => {
+    const id = control.dataset.action.split(":")[1];
+    control.setAttribute("role", "switch");
+    control.setAttribute(
+      "aria-label",
+      id ? definitions()[id][1] : t("Расширенный режим", "Advanced mode"),
+    );
+    control.setAttribute(
+      "aria-checked",
+      String(control.classList.contains("on")),
+    );
+  });
   if (reset) {
     root.scrollTop = 0;
     root.animate(
@@ -659,8 +675,8 @@ const errors = () => ({
   ),
   Busy: t("Дождитесь завершения операции", "Wait for the task to finish"),
   conflict: t(
-    "Значение изменено. Откат остановлен.",
-    "Setting changed. Undo stopped.",
+    "Значение изменилось. Проверьте текущие настройки.",
+    "A value changed. Check the current settings.",
   ),
   failed: t("Не удалось выполнить операцию", "Operation failed"),
   missing: t("Компонент не найден", "Component missing"),
@@ -816,6 +832,7 @@ function review(data) {
     return toast(t("Уже применено", "Already applied"));
   if (Object.keys(changed).some((k) => state.values[k] === undefined))
     return toast(na());
+  const expected = { ...state.values };
   modal(
     t("Применить изменения?", "Apply changes?"),
     changeRows(changed) +
@@ -823,7 +840,7 @@ function review(data) {
     t("Применить", "Apply"),
     async () => {
       if ($("#checkpoint").checked && !(await request("restore"))) return;
-      await request("apply", changed);
+      await request("apply", { changes: changed, expected });
     },
   );
 }
@@ -1024,5 +1041,11 @@ async function init() {
     state.profiles = { balanced: {}, gaming: {}, laptop: {} };
   }
   render();
+  if (
+    state.windows &&
+    state.latest.host &&
+    $("#metrics")?.children.length === 4
+  )
+    document.title = "NOVA · " + pages().home[1];
 }
 init();

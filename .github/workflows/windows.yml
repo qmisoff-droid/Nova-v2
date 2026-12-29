@@ -20,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: ./test/launch.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: NOVA-win32-x64

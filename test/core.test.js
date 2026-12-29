@@ -152,3 +152,9 @@ test("out-of-order undo cannot overwrite a later matching change", async () => {
   await log.change("ads", 1);
   assert.throws(() => log.undo(original.uid), /Conflict/);
 });
+test("a stale preview cannot overwrite an external change", async () => {
+  const { log, db, adapter } = fixture(0);
+  await assert.rejects(log.change("game", 1, undefined, null), /Conflict/);
+  assert.equal(adapter.value, 0);
+  assert.equal(db.data.length, 0);
+});

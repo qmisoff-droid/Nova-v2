@@ -16,12 +16,20 @@ while ($true) {
         if ($load -gt 100) { $load = 100 }
     }
     $mem = Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory
-    [pscustomobject]@{
+    $vram = $null
+    $down = $null
+    $up = $null
+    if ($mem) { $vram = ($mem | Measure-Object DedicatedUsage -Sum).Sum }
+    if ($net) {
+        $down = ($net | Measure-Object BytesReceivedPersec -Sum).Sum
+        $up = ($net | Measure-Object BytesSentPersec -Sum).Sum
+    }
+    $result = [pscustomobject]@{
         gpu=$load; temp=$temp
         mhz=(Get-CimInstance Win32_Processor | Select-Object -First 1).CurrentClockSpeed
-        vram=if($mem){($mem | Measure-Object DedicatedUsage -Sum).Sum}
-        down=if($net){($net | Measure-Object BytesReceivedPersec -Sum).Sum}
-        up=if($net){($net | Measure-Object BytesSentPersec -Sum).Sum}
-    } | ConvertTo-Json -Compress
+        vram=$vram; down=$down; up=$up
+    }
+    [Console]::WriteLine(($result | ConvertTo-Json -Compress))
+    [Console]::Out.Flush()
     Start-Sleep -Milliseconds 1500
 }

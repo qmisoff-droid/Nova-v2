@@ -135,13 +135,16 @@ async function operate(action, arg) {
       try {
         if (action === "undo") await changes.undo(arg);
         else {
-          const list = Object.entries(arg);
+          const list = Object.entries(arg.changes);
           if (!list.length) throw Error("Empty");
-          for (const [key, value] of list) core.validate(key, value);
+          for (const [key, value] of list) {
+            core.validate(key, value);
+            core.validate(key, arg.expected[key], true);
+          }
           for (const [i, [key, value]] of list.entries()) {
             signal.throwIfAborted();
             progress(i, list.length, key);
-            await changes.change(key, value);
+            await changes.change(key, value, undefined, arg.expected[key]);
           }
         }
       } finally {
