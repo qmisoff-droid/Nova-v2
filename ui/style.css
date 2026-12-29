@@ -1279,3 +1279,9 @@ select {
     width: 100%;
   }
 }
+#liveChart {
+  display: block;
+  width: 100%;
+  height: 165px;
+  margin-bottom: 12px;
+}

@@ -113,6 +113,14 @@ async function run() {
           '">',
       );
     }
+    await click("go:home");
+    for (const key of ["cpu", "gpu", "ram", "disk", "all"]) {
+      await click("detail:" + key);
+      if (!(await p.locator("dialog #liveData .row").count()))
+        throw Error("Details missing " + key);
+      await click("dismiss");
+    }
+    await click("go:settings");
     await click("theme:light");
     await click("lang:en");
     await click("go:driverCenter");

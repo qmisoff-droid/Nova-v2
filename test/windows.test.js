@@ -68,3 +68,36 @@ test(
     }
   },
 );
+
+test(
+  "offline folder filters hardware, firmware and catalog status without invoking PnPUtil",
+  options,
+  async () => {
+    const mocked = String.raw`
+function Get-CimInstance { [pscustomobject]@{Present=$true; HardwareID=@('PCI\TEST')} }
+function Get-AuthenticodeSignature([string]$LiteralPath) {
+    $status = if ($LiteralPath -like '*valid.cat') {'Valid'} else {'NotSigned'}
+    [pscustomobject]@{Status=$status}
+}
+$folder = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $folder
+try {
+    $fixture = @('Class = Net','CatalogFile = valid.cat','%Test% = Install, PCI\TEST')
+    Set-Content -LiteralPath (Join-Path $folder good.inf) -Value $fixture
+    Set-Content -LiteralPath (Join-Path $folder unsigned.inf) -Value ($fixture -replace 'valid.cat','bad.cat')
+    Set-Content -LiteralPath (Join-Path $folder other.inf) -Value ($fixture -replace 'TEST$','OTHER')
+    Set-Content -LiteralPath (Join-Path $folder firmware.inf) -Value ($fixture -replace 'Net','Firmware')
+`;
+    const rows = JSON.parse(
+      await windows.run(
+        mocked +
+          windows.script("offline") +
+          "\n} finally { Remove-Item -LiteralPath $folder -Recurse -Force }",
+      ),
+    );
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].file, /\\good.inf$/);
+    assert.equal(rows[0].class, "Net");
+    assert.match(rows[0].hash, /^[a-f0-9]{64}$/i);
+  },
+);

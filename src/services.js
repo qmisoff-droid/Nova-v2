@@ -143,7 +143,8 @@ async function powerFile(action, id, dialog, win) {
   });
   return newId;
 }
-async function driverFile(action, dialog, win) {
+async function driverFile(action, dialog, win, signal) {
+  const scan = action === "scanBackup";
   const backup = action === "backupDrivers";
   const {
     filePaths: [file],
@@ -151,10 +152,25 @@ async function driverFile(action, dialog, win) {
     win,
     backup
       ? { properties: ["openDirectory", "createDirectory"] }
-      : { filters: [{ name: "Windows Driver", extensions: ["inf"] }] },
+      : scan
+        ? { properties: ["openDirectory"] }
+        : { filters: [{ name: "Windows Driver", extensions: ["inf"] }] },
   );
   if (!file) throw Error("cancelled");
   if (!/^[A-Za-z]:\\/.test(file)) throw Error("Unsupported");
+  if (scan) {
+    const matches = JSON.parse(
+      await w.run("$folder=" + literal(file) + ";" + w.script("offline"), {
+        timeout: 180000,
+        signal,
+      }),
+    );
+    return matches.map((x) => ({
+      ...x,
+      uid: randomUUID(),
+      name: path.basename(x.file),
+    }));
+  }
   if (backup) {
     const dest = path.join(file, "NOVA-Drivers-" + Date.now());
     await require("node:fs/promises").mkdir(dest);
@@ -164,6 +180,17 @@ async function driverFile(action, dialog, win) {
   }
   if (!file.toLowerCase().endsWith(".inf")) throw Error("Unsupported");
   return w.elevatedRun("$inf=" + literal(file) + ";" + w.script("offline"));
+}
+function restoreCandidate(entry) {
+  if (!entry || !/^[a-f0-9]{64}$/i.test(entry.hash)) throw Error("Conflict");
+  return w.elevatedRun(
+    "$expected=" +
+      literal(entry.hash) +
+      ";$inf=" +
+      literal(entry.file) +
+      ";" +
+      w.script("offline"),
+  );
 }
 async function network(signal) {
   const script = `$times=@();$ok=$false
@@ -183,6 +210,7 @@ module.exports = {
   updateCode,
   powerFile,
   driverFile,
+  restoreCandidate,
   network,
   native,
 };

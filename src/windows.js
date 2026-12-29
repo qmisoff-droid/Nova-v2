@@ -169,6 +169,7 @@ async function elevatedRun(body) {
       throw Error("cancelled");
     throw e;
   });
+  if (result === "21") throw Error("Rejected");
   if (result !== "0" && result !== "3010") throw Error("failed");
   return result === "3010";
 }

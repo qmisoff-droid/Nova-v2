@@ -23,6 +23,7 @@ const extra = {
   network: null,
   reboot: false,
 };
+let candidates = [];
 const checked = new Set();
 const isWindows = process.platform === "win32";
 const index = path.join(__dirname, "../ui/index.html");
@@ -152,7 +153,16 @@ async function operate(action, arg) {
       drivers = extra.devices.filter((d) => d.ConfigManagerErrorCode > 0);
     } else if (action === "offers") {
       extra.offers = await service.collect("updates", signal);
+    } else if (action === "scanBackup") {
+      candidates = await service.driverFile(action, dialog, win, signal);
+      extra.backup = candidates.map(({ name, uid, hardware, class: kind }) => ({
+        name,
+        uid,
+        hardware,
+        kind,
+      }));
     } else if (
+      action === "restoreDriver" ||
       action === "installDriver" ||
       action === "backupDrivers" ||
       action === "importDriver"
@@ -162,7 +172,11 @@ async function operate(action, arg) {
           ? await windows.elevatedRun(
               service.updateCode(extra.offers?.find((x) => x.id === arg)),
             )
-          : await service.driverFile(action, dialog, win);
+          : action === "restoreDriver"
+            ? await service.restoreCandidate(
+                candidates.find((x) => x.uid === arg),
+              )
+            : await service.driverFile(action, dialog, win);
       if (reboot) extra.reboot = true;
       if (action !== "backupDrivers") {
         extra.offers = null;
@@ -241,9 +255,17 @@ async function operate(action, arg) {
     } else throw Error("Invalid action");
     log(action, true);
   } catch (e) {
-    const reason = ["Unsupported", "Range", "Analyze", "cancelled"].includes(
-      e.message,
-    )
+    const reason = [
+      "Unsupported",
+      "Range",
+      "Analyze",
+      "cancelled",
+      "Rejected",
+      "DriverFailed",
+      "WinGet",
+      "UpdateFailed",
+      "PlanFailed",
+    ].includes(e.message)
       ? e.message
       : e.killed
         ? "timeout"
@@ -253,7 +275,25 @@ async function operate(action, arg) {
             ? "conflict"
             : e.code === "ENOENT"
               ? "missing"
-              : "failed";
+              : ["install", "upgrade", "apps"].includes(action)
+                ? "WinGet"
+                : ["offers", "installDriver"].includes(action)
+                  ? "UpdateFailed"
+                  : [
+                        "createPlan",
+                        "powerInfo",
+                        "exportPlan",
+                        "importPlan",
+                      ].includes(action)
+                    ? "PlanFailed"
+                    : [
+                          "scanBackup",
+                          "restoreDriver",
+                          "importDriver",
+                          "backupDrivers",
+                        ].includes(action)
+                      ? "DriverFailed"
+                      : "failed";
     log(action, false, reason);
     throw Error(reason);
   } finally {
@@ -347,6 +387,11 @@ async function start() {
           "Unsupported",
           "Range",
           "Analyze",
+          "Rejected",
+          "DriverFailed",
+          "WinGet",
+          "UpdateFailed",
+          "PlanFailed",
           "timeout",
           "conflict",
           "missing",

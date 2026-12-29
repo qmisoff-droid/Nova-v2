@@ -18,6 +18,8 @@
     const ram = clamp(46 + 2 * Math.sin(index * 0.18));
     return {
       time: timestamp,
+      disk: (100 * 543) / 953,
+      gpuTemp: 52,
       cpu,
       gpu,
       ram,
@@ -75,6 +77,7 @@
       class: cls,
       vendor,
       provider: vendor,
+      version: "DEMO · 1.0",
       ids: ["DEMO"],
       ConfigManagerErrorCode: 0,
     })),
@@ -106,6 +109,22 @@
       board: "ASUS TUF B650-PLUS",
       bios: "3024",
       drive: "C:",
+      cores: 8,
+      threads: 16,
+      modules: [1, 2].map((n) => ({
+        Manufacturer: "DIMM " + n,
+        Capacity: 16 * gib,
+        ConfiguredClockSpeed: 6000,
+      })),
+      video: [
+        {
+          Name: "GeForce RTX 4070",
+          DriverVersion: "DEMO",
+          CurrentHorizontalResolution: 2560,
+          CurrentVerticalResolution: 1440,
+          CurrentRefreshRate: 144,
+        },
+      ],
       gpuModels: ["NVIDIA GeForce RTX 4070"],
       disks: [
         { name: "NVMe SSD", type: "SSD", health: "Healthy", size: 1024 * gib },

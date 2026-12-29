@@ -188,7 +188,7 @@ function offerRow(o) {
 function driverCenter() {
   const list = state.devices || [];
   return `<section class="stack">${panel(t("Оборудование", "Hardware"), `<div class="line wrap">${btn("devices", t("Проверить устройства", "Scan devices"), "ScanLine", "primary")}${btn("offers", t("Поиск обновлений", "Find updates"), "CloudDownload")}${openBtn("optional", "Windows Update")}</div>` + note(state.devices ? list.length + t(" устройств · с ошибками ", " devices · errors ") + (state.drivers || []).length : t("Сведения о драйверах читаются локально.", "Driver inventory is read locally.")) + (state.reboot ? note(t("Требуется перезагрузка", "Restart required")) : "") + (state.offers ? state.offers.map(offerRow).join("") || note(t("Совместимых предложений не найдено", "No matching offers")) : ""), "CircuitBoard")}
- ${panel(t("Резервная копия и восстановление", "Backup and restore"), note(t("Сохраните сторонние драйверы до переустановки. Без сети выберите INF из распакованной копии для Wi-Fi, Ethernet или аудио.", "Export third-party drivers before reinstalling. Offline, select a Wi-Fi, Ethernet or audio INF from the extracted backup.")) + `<div class="line wrap">${btn("backupDrivers", t("Экспорт в папку", "Export folder"), "Save")}${btn("importDriver", t("Выбрать INF", "Select INF"), "Upload")}</div>`, "HardDrive")}
+ ${panel(t("Резервная копия и восстановление", "Backup and restore"), note(t("Сохраните сторонние драйверы до переустановки. Без сети выберите INF из распакованной копии для Wi-Fi, Ethernet или аудио.", "Export third-party drivers before reinstalling. Offline, select a Wi-Fi, Ethernet or audio INF from the extracted backup.")) + `<div class="line wrap">${btn("backupDrivers", t("Экспорт в папку", "Export folder"), "Save")}${btn("scanBackup", t("Найти в папке", "Scan folder"), "Search")}${btn("importDriver", t("Выбрать INF", "Select INF"), "Upload")}</div>` + (state.backup ? state.backup.map((x) => item(esc(x.kind + " · " + x.name), esc(x.hardware), btn("restoreDriver:" + x.uid, t("Установить", "Install"), "Download"))).join("") || note(t("Подходящие пакеты с доверенным каталогом не найдены.", "No matching packages with a trusted catalog.")) : ""), "HardDrive")}
  ${panel(t("Устройства", "Devices"), `<label class="search">${icon("Search")}<input id="deviceSearch" placeholder="Hardware ID · ${t("модель", "model")}" value="${esc(deviceQuery)}"></label>` + chips({ all: t("Все", "All"), error: t("Ошибки", "Errors"), net: t("Сеть", "Network"), sound: t("Звук", "Audio"), gpu: "GPU", chip: t("Чипсет", "Chipset"), bt: "Bluetooth", usb: "USB", storage: "NVMe / SATA", other: t("Прочие", "Other") }, deviceGroup, "group") + `<div id="devices">${deviceRows()}</div>`, "Monitor")}
  ${panel(t("Поддержка производителей", "Vendor support"), `<div class="line wrap">${["Intel", "AMD", "NVIDIA", "Realtek", "Dell", "HP", "Lenovo", "ASUS"].map((v) => btn("site:" + v.toLowerCase(), v, "ArrowUpRight")).join("")}</div>`, "Globe")}</section>`;
 }
@@ -361,8 +361,8 @@ function future() {
     [
       "Configs",
       "SlidersHorizontal",
-      "Обмен конфигурациями Windows с предварительным просмотром",
-      "Share and preview Windows configurations",
+      "Импорт, экспорт, просмотр и обмен конфигурациями Windows",
+      "Import, export, preview and share Windows configurations",
     ],
     [
       "Benchmarks",
@@ -596,7 +596,7 @@ function wizardView() {
           t("Проверить установленные", "Check installed apps"),
           "RefreshCw",
         ) +
-          `<div class="picks">${state.catalog.map(([id, n]) => `<label><input type="checkbox" data-wapp="${id}" ${wizardApps.has(id) ? "checked" : ""}> ${n} ${state.apps?.installed[id] ? badge(esc(state.apps.installed[id])) : ""}</label>`).join("")}</div>`,
+          `<div class="picks">${state.catalog.map(([id, n]) => `<label><input type="checkbox" data-wapp="${id}" ${state.apps?.installed[id] ? "disabled" : ""} ${wizardApps.has(id) ? "checked" : ""}> ${n} ${state.apps?.installed[id] ? badge(esc(state.apps.installed[id])) : ""}</label>`).join("")}</div>`,
       ),
     () =>
       panel(
@@ -647,6 +647,8 @@ const moreActions = () => ({
   offers: "Windows Update",
   installDriver: t("Установка драйвера", "Driver installation"),
   backupDrivers: t("Экспорт драйверов", "Export drivers"),
+  scanBackup: t("Поиск INF в папке", "Scan driver folder"),
+  restoreDriver: t("Восстановление драйвера", "Restore driver"),
   importDriver: t("Установка INF", "Install INF"),
   powerInfo: t("Параметры питания", "Power settings"),
   createPlan: t("Создание схемы", "Create plan"),
@@ -671,6 +673,14 @@ function confirmOp(action, arg) {
       t(
         " · Создайте резервную копию. Сеть может временно отключиться. Возможна перезагрузка.",
         " · Back up drivers first. Network may disconnect. A restart may be required.",
+      ),
+    restoreDriver:
+      esc(state.backup?.find((x) => x.uid === arg)?.name) +
+      " · " +
+      esc(state.backup?.find((x) => x.uid === arg)?.hardware) +
+      t(
+        " · Проверьте происхождение копии. Возможны потеря сети и перезагрузка. Windows выбирает драйвер по рангу.",
+        " · Use a trusted backup. Network may disconnect and a reboot may be required. Windows chooses by driver rank.",
       ),
     backupDrivers: t(
       "Выберите локальную папку для сторонних драйверов. Потребуется UAC.",
@@ -764,6 +774,10 @@ async function customAction(action, arg) {
       return planReview();
     case "exportPlan":
       return request(action, state.power.id);
+    case "scanBackup":
+      return request(action);
+    case "restoreDriver":
+      return confirmOp(action, arg);
     case "driver":
       return confirmOp("installDriver", arg);
     case "site":

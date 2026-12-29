@@ -213,7 +213,7 @@ function tabs() {
     )
     .join("");
 }
-function detail(k) {
+function readings(k) {
   const a = state.latest,
     i = state.inventory;
   const info = {
@@ -270,15 +270,34 @@ function detail(k) {
       row(t("Занято", "Used"), gb(a.used)),
     disk: diskInfo(),
   };
+  return k === "all"
+    ? Object.values(info).join("") +
+        summary() +
+        row(t("Сборка", "Build"), i.build) +
+        row(t("Поиск обновлений", "Last update search"), i.lastUpdate)
+    : row(
+        k === "disk"
+          ? t("Занято на диске", "Space used")
+          : t("Нагрузка", "Utilization"),
+        pc(stats()[k][2]),
+      ) + info[k];
+}
+function detail(k) {
   modal(
     k === "all" ? t("Сведения о ПК", "PC details") : stats()[k][1],
-    k === "all"
-      ? Object.values(info).join("") +
-          summary() +
-          row(t("Сборка", "Build"), i.build) +
-          row(t("Поиск обновлений", "Last update search"), i.lastUpdate)
-      : info[k],
+    (k === "all" ? "" : '<canvas id="liveChart"></canvas><div hidden></div>') +
+      '<div id="liveData" data-key="' +
+      k +
+      '"></div>',
   );
+  updateDetails();
+}
+function updateDetails() {
+  const target = $("dialog[open] #liveData");
+  if (!target) return;
+  const k = target.dataset.key;
+  target.innerHTML = readings(k);
+  if (k !== "all") chart($("#liveChart"), samples, k, null);
 }
 function draw() {
   if ($("#chart")) chart($("#chart"), samples, metric, hover);
@@ -544,10 +563,13 @@ function groups() {
     runtime: t("Компоненты", "Runtimes"),
   };
 }
+function installable() {
+  return [...selected].filter((id) => !state.apps?.installed[id]);
+}
 function store() {
   return `<section class="panel block"><div class="line"><label class="search">${icon("Search")}<input id="search" value="${esc(search)}" placeholder="${t("Найти приложение", "Find an app")}"></label><div class="spacer"></div>
  ${btn("apps", t("Проверить", "Check"), "RefreshCw")}${page === "store" && [...selected].some((id) => state.apps?.upgrades?.[id]) ? btn("upgrade", t("Обновить", "Upgrade"), "Upload") : ""}
- ${btn("install", t("Установить", "Install") + " · " + selected.size, "Download", "primary", !selected.size || state.inventory.winget === false)}</div>
+ ${btn("install", t("Установить", "Install") + " · " + installable().length, "Download", "primary", !installable().length || state.inventory.winget === false)}</div>
  ${state.inventory.winget === false ? "<p>" + t("WinGet не найден. Установите «Установщик приложений» из Microsoft Store.", "WinGet missing. Install App Installer from Microsoft Store.") + "</p>" : ""}
  <div class="choices wrap">${Object.entries(groups())
    .map(([k, v]) =>
@@ -569,6 +591,7 @@ function diskInfo() {
       )
       .join("") || row(t("Состояние дисков", "Disk health"), na())) +
     (i.volumes || [])
+      .map((v) => (v.name === i.drive ? volume() : v))
       .map((d) =>
         row(
           esc(d.name),
@@ -657,6 +680,26 @@ const errors = () => ({
   Range: t(
     "Проверьте диапазоны и минимальное значение CPU.",
     "Check input ranges and CPU minimum.",
+  ),
+  Rejected: t(
+    "INF отклонён. Проверьте класс, Hardware ID, подпись CAT и целостность копии.",
+    "INF rejected. Check class, Hardware ID, CAT signature and backup integrity.",
+  ),
+  WinGet: t(
+    "Проверьте Установщик приложений, источник winget, сеть и журнал WinGet.",
+    "Check App Installer, the winget source, connectivity and WinGet logs.",
+  ),
+  UpdateFailed: t(
+    "Проверьте подключение и Центр обновления. Обновите список драйверов.",
+    "Check connectivity and Windows Update. Refresh driver offers.",
+  ),
+  DriverFailed: t(
+    "Проверьте доступ к локальной копии и журнал SetupAPI в Windows.",
+    "Check local backup access and the Windows SetupAPI log.",
+  ),
+  PlanFailed: t(
+    "Windows не подтвердила параметры схемы. Обновите список и проверьте ограничения питания.",
+    "Plan not verified. Refresh plans and check power policy restrictions.",
   ),
   Analyze: t(
     "Сначала запустите соответствующую проверку SFC или DISM.",
@@ -823,7 +866,7 @@ async function request(action, arg) {
   if (action === "export" && !result.data) return false;
   if (!["open", "site", "pagefile", "window", "cancel"].includes(action))
     toast(
-      action === "importDriver"
+      action === "importDriver" || action === "restoreDriver"
         ? t(
             "PnPUtil завершён. Проверьте версию драйвера.",
             "PnPUtil finished. Check the active version.",
@@ -854,7 +897,7 @@ function review(data) {
 }
 function showTask() {
   $("#task").innerHTML = job
-    ? `<div>${actions()[job.action]} ${esc(definitions()[job.label]?.[1] || job.label)} · ${job.i + 1}/${job.total}<progress ${job.total > 1 ? 'value="' + job.i + '" max="' + job.total + '"' : ""}></progress></div>${!["scan", "devices", "apps", "offers", "network", "drivers", "health", "install", "upgrade", "apply"].includes(job.action) ? "" : btn("cancel", ["install", "upgrade", "apply"].includes(job.action) ? t("После текущего", "Stop after current") : t("Отменить", "Cancel"))}`
+    ? `<div>${actions()[job.action]} ${esc(definitions()[job.label]?.[1] || job.label)} · ${job.i + 1}/${job.total}<progress ${job.total > 1 ? 'value="' + job.i + '" max="' + job.total + '"' : ""}></progress></div>${!["scanBackup", "scan", "devices", "apps", "offers", "network", "drivers", "health", "install", "upgrade", "apply"].includes(job.action) ? "" : btn("cancel", ["install", "upgrade", "apply"].includes(job.action) ? t("После текущего", "Stop after current") : t("Отменить", "Cancel"))}`
     : "";
 }
 function refresh() {
@@ -867,7 +910,8 @@ function refresh() {
 function incoming(channel, data) {
   if (channel === "sample") {
     state.latest = data;
-    samples.push(data);
+    samples.push({ ...data, disk: stats().disk[2] });
+    updateDetails();
     if (samples.length > 64) samples.shift();
     if (page === "home" && $("#metrics")) {
       const next = document.createElement("template");
@@ -880,10 +924,18 @@ function incoming(channel, data) {
     }
   } else if (channel === "state") {
     Object.assign(state, data);
+    if (data.apps?.installed)
+      for (const id of Object.keys(data.apps.installed)) {
+        wizardApps.delete(id);
+        if (!data.apps.upgrades?.[id]) selected.delete(id);
+      }
     refresh();
   } else if (channel === "event") {
     state.events.unshift(data);
-    if (data.action === "package" && data.ok) selected.delete(data.detail);
+    if (data.action === "package" && data.ok) {
+      selected.delete(data.detail);
+      wizardApps.delete(data.detail);
+    }
     if (!data.ok) heading();
   } else if (channel === "progress") {
     job = data;
@@ -1008,7 +1060,7 @@ document.addEventListener("click", async (e) => {
       );
     }
     case "install": {
-      const ids = [...selected];
+      const ids = installable();
       return modal(
         t("Установка через WinGet", "Install via WinGet"),
         ids
