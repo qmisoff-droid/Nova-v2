@@ -74,6 +74,7 @@ test(
   options,
   async () => {
     const mocked = String.raw`
+$strictScan = $true
 function Get-CimInstance { [pscustomobject]@{Present=$true; HardwareID=@('PCI\TEST')} }
 function Get-AuthenticodeSignature([string]$LiteralPath) {
     $status = if ($LiteralPath -like '*valid.cat') {'Valid'} else {'NotSigned'}
@@ -82,7 +83,7 @@ function Get-AuthenticodeSignature([string]$LiteralPath) {
 $folder = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $folder
 try {
-    $fixture = @('Class = Net','CatalogFile = valid.cat','%Test% = Install, PCI\TEST')
+    $fixture = @('[Version]','Class = Net','CatalogFile = valid.cat','[Models.NTamd64]','%Test% = Install, PCI\TEST')
     Set-Content -LiteralPath (Join-Path $folder good.inf) -Value $fixture
     Set-Content -LiteralPath (Join-Path $folder unsigned.inf) -Value ($fixture -replace 'valid.cat','bad.cat')
     Set-Content -LiteralPath (Join-Path $folder other.inf) -Value ($fixture -replace 'TEST$','OTHER')

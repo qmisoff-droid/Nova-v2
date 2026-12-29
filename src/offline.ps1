@@ -5,27 +5,32 @@ Get-CimInstance Win32_PnPEntity | Where-Object { $_.Present -ne $false } | ForEa
 }
 function Get-Candidate([string]$file) {
     if ($file -notmatch '^[A-Za-z]:\\' -or [IO.Path]::GetExtension($file) -ne '.inf') { return }
-    $lines = Get-Content -LiteralPath $file
-    if ($lines -match '^\s*Class\s*=\s*Firmware\b') { return }
-    $class = ($lines | Select-String '^\s*Class\s*=\s*([A-Za-z]+)\s*(;.*)?$' | Select-Object -First 1).Matches.Groups[1].Value
-    if ($class -notin @('Net','Media','Bluetooth','Display','USB','SCSIAdapter','HDC','AudioEndpoint')) { return }
-    $cat = ($lines | Select-String '^\s*CatalogFile(?:\.NTamd64)?\s*=\s*"?([\w.-]+\.cat)"?\s*(;.*)?$' | Select-Object -First 1).Matches.Groups[1].Value
-    if (!$cat) { return }
-    $hardware = $null
-    foreach ($line in $lines) {
-        if ($line -match '^\s*[^;=]+=[^,;]+,\s*"?([^,;"\s]+)' -and $ids.ContainsKey($Matches[1])) {
-            $hardware=$Matches[1]
-            break
+    $section = ''
+    $deviceClass = $catalog = $hardware = $null
+    foreach ($line in (Get-Content -LiteralPath $file)) {
+        if ($line -match '^\s*\[([^\]]+)\]') { $section = $Matches[1].Trim(); continue }
+        if ($section -eq 'Version') {
+            if ($line -match '^\s*Class\s*=\s*([A-Za-z]+)\s*(;.*)?$') {
+                if ($deviceClass) { return }
+                $deviceClass = $Matches[1]
+            }
+            if ($line -match '^\s*CatalogFile(\.NTamd64)?\s*=\s*"?([\w.-]+\.cat)"?\s*(;.*)?$') {
+                if (!$catalog -or $Matches[1]) { $catalog = $Matches[2] }
+            }
+        } elseif ($section -and $line -match '^\s*[^;=]+=[^,;]+,\s*"?([^,;"\s]+)') {
+            $candidateID = $Matches[1]
+            if ($ids.ContainsKey($candidateID)) { $hardware = $candidateID }
         }
     }
-    if (!$hardware) { return }
-    $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($file)) $cat)
+    if (!$catalog -or !$hardware) { return }
+    if ($deviceClass -notin @('Net','Media','Bluetooth','Display','USB','SCSIAdapter','HDC','AudioEndpoint')) { return }
+    $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($file)) $catalog)
     if ($signature.Status -ne 'Valid') { return }
-    [pscustomobject]@{file=$file; class=$class; hardware=$hardware; hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
+    [pscustomobject]@{file=$file; class=$deviceClass; hardware=$hardware; hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
 }
 if ($folder) {
     $items = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.inf' -Recurse -Depth 3 | ForEach-Object {
-        try { Get-Candidate $_.FullName } catch { Write-Verbose 'Skipped unreadable or unsupported INF' }
+        try { Get-Candidate $_.FullName } catch { if ($strictScan) { throw }; Write-Verbose 'Skipped unreadable or unsupported INF' }
     })
     ConvertTo-Json -InputObject $items -Compress
 } else {
