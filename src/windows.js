@@ -63,7 +63,26 @@ function sensors(receive, reportError = () => {}) {
     child?.kill();
   };
 }
+const advanced =
+  "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 const registry = {
+  animations: [advanced, "TaskbarAnimations"],
+  taskview: [advanced, "ShowTaskViewButton"],
+  syncAds: [advanced, "ShowSyncProviderNotifications"],
+  compactView: [advanced, "UseCompactMode"],
+  seconds: [advanced, "ShowSecondsInSystemClock"],
+  suggestions: [
+    "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "SystemPaneSuggestionsEnabled",
+  ],
+  systemDark: [
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+    "SystemUsesLightTheme",
+  ],
+  capture: [
+    "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+    "AppCaptureEnabled",
+  ],
   game: ["Software\\Microsoft\\GameBar", "AutoGameModeEnabled"],
   glass: [
     "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -129,19 +148,33 @@ function settings(app) {
   };
 }
 const elevated = {
+  dism: '& "$env:SystemRoot\\System32\\dism.exe" /Online /Cleanup-Image /ScanHealth; $result=$LASTEXITCODE; Read-Host "Press Enter"; exit $result',
+  repair:
+    '& "$env:SystemRoot\\System32\\dism.exe" /Online /Cleanup-Image /RestoreHealth; $result=$LASTEXITCODE; Read-Host "Press Enter"; exit $result',
+  fixSfc:
+    '& "$env:SystemRoot\\System32\\sfc.exe" /scannow; $result=$LASTEXITCODE; Read-Host "Press Enter"; exit $result',
   restore: `$n='NOVA '+[guid]::NewGuid().ToString(); Checkpoint-Computer -Description $n -RestorePointType MODIFY_SETTINGS; if(!(Get-ComputerRestorePoint | Where-Object Description -eq $n)){throw 'No restore point'}`,
   sfc: `& "$env:SystemRoot\\System32\\sfc.exe" /verifyonly; $result=$LASTEXITCODE; Read-Host 'Press Enter to close'; exit $result`,
 };
-async function admin(action) {
-  if (!Object.hasOwn(elevated, action)) throw Error("Unavailable");
+async function elevatedRun(body) {
   const code = Buffer.from(
-    "try{$ErrorActionPreference='Stop';" + elevated[action] + "}catch{exit 1}",
+    "try{$ErrorActionPreference='Stop';" + body + "}catch{exit 1}",
     "utf16le",
   ).toString("base64");
-  await run(
-    `$proc=Start-Process -FilePath "$PSHOME\\powershell.exe" -Verb RunAs -ArgumentList '-NoProfile -EncodedCommand ${code}' -Wait -PassThru;if($proc.ExitCode -ne 0){throw 'Operation failed'}`,
+  const result = await run(
+    `$proc=Start-Process -FilePath "$PSHOME\\powershell.exe" -Verb RunAs -ArgumentList '-NoProfile -EncodedCommand ${code}' -Wait -PassThru;[int]$proc.ExitCode`,
     { timeout: 0 },
-  );
+  ).catch((e) => {
+    if (/1223|canceled|cancelled|отмен/i.test(e.stderr || ""))
+      throw Error("cancelled");
+    throw e;
+  });
+  if (result !== "0" && result !== "3010") throw Error("failed");
+  return result === "3010";
+}
+function admin(action) {
+  if (!Object.hasOwn(elevated, action)) throw Error("Unsupported");
+  return elevatedRun(elevated[action]);
 }
 async function drivers(signal) {
   return JSON.parse(
@@ -158,6 +191,11 @@ async function install(args) {
   });
 }
 module.exports = {
+  run,
+  script,
+  elevatedRun,
+  registry,
+  winget,
   settings,
   sensors,
   drivers,

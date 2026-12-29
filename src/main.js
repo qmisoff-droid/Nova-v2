@@ -13,9 +13,27 @@ const { pathToFileURL } = require("node:url");
 const core = require("./core");
 const windows = require("./windows");
 const catalog = require("./catalog.json");
+const service = require("./services");
+const extra = {
+  devices: null,
+  offers: null,
+  health: null,
+  power: null,
+  apps: null,
+  network: null,
+  reboot: false,
+};
+const checked = new Set();
 const isWindows = process.platform === "win32";
 const index = path.join(__dirname, "../ui/index.html");
 const targets = {
+  graphics: "display-advancedgraphics",
+  notifications: "notifications",
+  background: "appsfeatures",
+  indexing: "cortana-windowssearch",
+  effects: "easeofaccess-visualeffects",
+  dvr: "gaming-gamedvr",
+  screen: "display-advanced",
   updates: "windowsupdate",
   optional: "windowsupdate-optionalupdates",
   activation: "activation",
@@ -75,7 +93,12 @@ function tick() {
           };
     });
   }
+  const metrics = app.getAppMetrics();
   latest = {
+    novaMB: Math.round(
+      metrics.reduce((n, m) => n + m.memory.workingSetSize, 0) / 1024,
+    ),
+    novaCPU: metrics.reduce((n, m) => n + m.cpu.percentCPUUsage, 0),
     ...sample(),
     space,
     ...(Date.now() - lastSensor < 6000 ? sensors : {}),
@@ -83,10 +106,12 @@ function tick() {
   send("sample", latest);
 }
 function snapshot() {
-  return { inventory, values, drivers, history: db.data, events };
+  return { ...extra, inventory, values, drivers, history: db.data, events };
 }
 async function scan(signal) {
   inventory = await windows.inventory(signal);
+  extra.power = await service.power.inspect().catch(() => null);
+  if (signal) signal.throwIfAborted();
   send("state", snapshot());
 }
 async function loadSettings() {
@@ -96,6 +121,13 @@ async function loadSettings() {
 }
 async function operate(action, arg) {
   if (!isWindows) throw Error("Windows");
+  if (action === "site") return shell.openExternal(service.link(arg));
+  if (action === "pagefile")
+    return shell
+      .openPath(service.native("SystemPropertiesPerformance.exe"))
+      .then((msg) => {
+        if (msg) throw Error("failed");
+      });
   if (action === "open") {
     if (!Object.hasOwn(targets, arg)) throw Error("Invalid target");
     return shell.openExternal("ms-settings:" + targets[arg]);
@@ -115,17 +147,60 @@ async function operate(action, arg) {
     if (action === "scan") {
       await scan(signal);
       await loadSettings();
-    } else if (action === "drivers") drivers = await windows.drivers(signal);
-    else if (action === "sfc" || action === "restore")
-      await windows.admin(action);
-    else if (action === "install") {
-      const list = core.packages(arg);
+    } else if (action === "drivers" || action === "devices") {
+      extra.devices = await service.collect("devices", signal);
+      drivers = extra.devices.filter((d) => d.ConfigManagerErrorCode > 0);
+    } else if (action === "offers") {
+      extra.offers = await service.collect("updates", signal);
+    } else if (
+      action === "installDriver" ||
+      action === "backupDrivers" ||
+      action === "importDriver"
+    ) {
+      const reboot =
+        action === "installDriver"
+          ? await windows.elevatedRun(
+              service.updateCode(extra.offers?.find((x) => x.id === arg)),
+            )
+          : await service.driverFile(action, dialog, win);
+      if (reboot) extra.reboot = true;
+      if (action !== "backupDrivers") {
+        extra.offers = null;
+        extra.devices = await service.collect("devices", signal);
+        drivers = extra.devices.filter((d) => d.ConfigManagerErrorCode > 0);
+      }
+    } else if (action === "health")
+      extra.health = await service.collect("health", signal);
+    else if (action === "network")
+      extra.network = await service.network(signal);
+    else if (action === "apps") extra.apps = await service.packages(signal);
+    else if (action === "powerInfo")
+      extra.power = await service.power.inspect(arg);
+    else if (["createPlan", "importPlan", "exportPlan"].includes(action)) {
+      const id =
+        action === "createPlan"
+          ? await service.power.create(arg)
+          : await service.powerFile(action, arg, dialog, win);
+      extra.power = await service.power.inspect(id);
+    } else if (
+      ["dism", "repair", "fixSfc", "sfc", "restore"].includes(action)
+    ) {
+      if (
+        (action === "repair" && !checked.has("dism")) ||
+        (action === "fixSfc" && !checked.has("sfc"))
+      )
+        throw Error("Analyze");
+      if (await windows.admin(action)) extra.reboot = true;
+      checked.add(action);
+    } else if (action === "install" || action === "upgrade") {
+      const list = core.packages(arg, action === "upgrade");
       for (const [i, args] of list.entries()) {
         signal.throwIfAborted();
         progress(i, list.length, arg[i]);
         try {
           await windows.install(args);
           log("package", true, arg[i]);
+          extra.apps = null;
         } catch (e) {
           log("package", false, arg[i]);
           throw e;
@@ -139,6 +214,11 @@ async function operate(action, arg) {
           if (!list.length) throw Error("Empty");
           for (const [key, value] of list) {
             core.validate(key, value);
+            if (
+              key === "power" &&
+              !(await service.power.list()).some((x) => x.id === value)
+            )
+              throw Error("Unsupported");
             core.validate(key, arg.expected[key], true);
           }
           for (const [i, [key, value]] of list.entries()) {
@@ -153,13 +233,19 @@ async function operate(action, arg) {
     } else throw Error("Invalid action");
     log(action, true);
   } catch (e) {
-    const reason = signal.aborted
-      ? "cancelled"
-      : e.message === "Conflict"
-        ? "conflict"
-        : e.code === "ENOENT"
-          ? "missing"
-          : "failed";
+    const reason = ["Unsupported", "Range", "Analyze", "cancelled"].includes(
+      e.message,
+    )
+      ? e.message
+      : e.killed
+        ? "timeout"
+        : signal.aborted
+          ? "cancelled"
+          : e.message === "Conflict"
+            ? "conflict"
+            : e.code === "ENOENT"
+              ? "missing"
+              : "failed";
     log(action, false, reason);
     throw Error(reason);
   } finally {
@@ -173,6 +259,8 @@ async function request(action, arg) {
     return {
       ...snapshot(),
       catalog,
+      registry: windows.registry,
+      licenses: require("./licenses.json"),
       windows: isWindows,
       profiles: core.profiles,
       schemes: core.schemes,
@@ -194,6 +282,7 @@ async function request(action, arg) {
       filePath,
       JSON.stringify(
         {
+          ...extra,
           inventory,
           latest,
           drivers,
@@ -245,9 +334,17 @@ async function start() {
       return { data: await request(action, arg) };
     } catch (error) {
       return {
-        error: ["conflict", "missing", "cancelled", "Windows", "Busy"].includes(
-          error.message,
-        )
+        error: [
+          "Unsupported",
+          "Range",
+          "Analyze",
+          "timeout",
+          "conflict",
+          "missing",
+          "cancelled",
+          "Windows",
+          "Busy",
+        ].includes(error.message)
           ? error.message
           : "failed",
       };

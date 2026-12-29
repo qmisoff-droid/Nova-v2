@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'SilentlyContinue'
 $os = Get-CimInstance Win32_OperatingSystem
 $board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$processor = Get-CimInstance Win32_Processor | Select-Object -First 1
+$modules = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Manufacturer,Capacity,ConfiguredClockSpeed,PartNumber)
+$video = @(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate)
 $gpu = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name })
 $disks = @(Get-PhysicalDisk | ForEach-Object {
     [pscustomobject]@{name=$_.FriendlyName; type=[string]$_.MediaType; health=[string]$_.HealthStatus; size=$_.Size}
@@ -16,6 +19,8 @@ $reboot = Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpda
 [pscustomobject]@{
   windows=$os.Caption; build=$os.BuildNumber; board=("$($board.Manufacturer) $($board.Product)").Trim()
   bios=(Get-CimInstance Win32_BIOS | Select-Object -First 1).SMBIOSBIOSVersion
+  cores=$processor.NumberOfCores; threads=$processor.NumberOfLogicalProcessors; modules=$modules; video=$video
+  battery=[bool](Get-CimInstance Win32_Battery); machine=(Get-CimInstance Win32_ComputerSystem).Model
   gpuModels=$gpu; disks=$disks; volumes=$volumes; drive=$env:SystemDrive; license=$license.LicenseStatus
   lastUpdate=$lastUpdate
   reboot=$reboot; winget=(Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe")

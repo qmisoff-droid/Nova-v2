@@ -21,17 +21,20 @@ const keys = [
   "power",
   "startup",
   "extensions",
+  "animations",
+  "taskview",
+  "syncAds",
+  "systemDark",
+  "capture",
+  "compactView",
+  "seconds",
+  "suggestions",
 ];
 function validate(id, value, restore = false) {
   if (!keys.includes(id)) throw Error("Unknown setting");
   if (id === "power") {
     if (typeof value !== "string") throw Error("Invalid power scheme");
-    if (
-      restore
-        ? /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
-        : Object.values(schemes).includes(value)
-    )
-      return;
+    if (require("./power").guid.test(value)) return;
   } else if (
     [0, 1].includes(value) ||
     (restore && value === null && id !== "startup")
@@ -39,7 +42,7 @@ function validate(id, value, restore = false) {
     return;
   throw Error("Invalid setting value");
 }
-function packages(ids) {
+function packages(ids, upgrade = false) {
   if (
     !Array.isArray(ids) ||
     !ids.length ||
@@ -50,13 +53,13 @@ function packages(ids) {
   return ids.map((id) => {
     if (!catalog.some((item) => item[0] === id)) throw Error("Unknown package");
     return [
-      "install",
+      upgrade ? "upgrade" : "install",
       "--id",
       id,
       "--exact",
       "--source",
       "winget",
-      "--no-upgrade",
+      ...(upgrade ? [] : ["--no-upgrade"]),
       "--accept-package-agreements",
       "--accept-source-agreements",
       "--disable-interactivity",
