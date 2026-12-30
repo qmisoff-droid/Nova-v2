@@ -1,0 +1,44 @@
+name: NOVA candidate
+on:
+  push:
+    branches: [nova-3-rc]
+    paths: ['release/candidate.txt']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: ./test/launch.ps1
+      - run: npm run preview
+      - run: ./scripts/candidate.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-candidate
+          path: dist/release/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NOVA-candidate
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create v3.0.0-rc.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NOVA OS Toolkit 3.0.0 RC 1" --notes-file RELEASE.md NOVA-* SHA256SUMS
