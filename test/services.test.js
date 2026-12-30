@@ -87,7 +87,21 @@ test("Windows inventory, health and PowerShell syntax", opts, async () => {
     );
   const devices = await service.collect("devices");
   assert.ok(devices.length && Array.isArray(devices[0].ids));
-  assert.ok(Array.isArray((await service.collect("health")).processes));
+  const health = await service.collect("health");
+  assert.ok(Array.isArray(health.processes));
+  const v = health.virtualization;
+  assert.ok(v.processors.length);
+  assert.ok([true, false, null].includes(v.hypervisor));
+  assert.ok([true, false, null].includes(v.memoryIntegrity));
+  assert.ok([0, 1, 2, null].includes(v.vbs));
+  for (const cpu of v.processors)
+    for (const key of ["extensions", "slat", "firmware"])
+      assert.ok([true, false, null].includes(cpu[key]));
+  if (health.pageFiles?.length)
+    assert.equal(
+      health.pageMB,
+      health.pageFiles.reduce((sum, f) => sum + f.allocated, 0),
+    );
 });
 test("every store entry has a verified HTTPS destination", () => {
   for (const [id] of catalog) assert.match(service.link(id), /^https:\/\//);
@@ -152,3 +166,42 @@ test(
     }
   },
 );
+
+test("virtualization panel differentiates masked flags, unavailable readings and zero usage", () => {
+  const vm = require("node:vm");
+  const source = require("node:fs").readFileSync(
+    require.resolve("../ui/centers.js"),
+    "utf8",
+  );
+  const ui = {
+    document: { addEventListener() {} },
+    t: (_, en) => en,
+    esc: String,
+    na: () => "N/A",
+    section: (title, body) => title + body,
+    row: (k, v) => k + "=" + v + "\n",
+    btn: () => "",
+  };
+  vm.runInNewContext(source, ui);
+  const reading = {
+    virtualization: {
+      processors: [
+        { id: "cpu0", extensions: false, firmware: null, slat: true },
+      ],
+      hypervisor: true,
+      vbs: 1,
+      memoryIntegrity: null,
+    },
+    pageFiles: [{ allocated: 4096, used: 0, peak: 8 }],
+  };
+  const text = ui.virtualizationPanels(reading);
+  assert.match(text, /VT-x \/ AMD-V=Not exposed/);
+  assert.match(text, /firmware=N\/A/);
+  assert.match(text, /Configured, not running/);
+  assert.match(text, /0 MB \/ 8 MB/);
+  assert.match(text, /Memory integrity running=N\/A/);
+  reading.virtualization.hypervisor = false;
+  reading.virtualization.vbs = null;
+  assert.match(ui.virtualizationPanels(reading), /AMD-V=No/);
+  assert.match(ui.virtualizationPanels(reading), /\(VBS\)=N\/A/);
+});

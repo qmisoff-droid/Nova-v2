@@ -93,11 +93,15 @@ async function collect(name, signal) {
   if (!["devices", "health", "updates"].includes(name))
     throw Error("Unsupported");
   return JSON.parse(
-    await w.run(w.script(name), {
-      timeout: name === "updates" ? 300000 : 90000,
-      signal,
-      maxBuffer: 16777216,
-    }),
+    await w.run(
+      (name === "health" ? w.script("virtualization") + "\n" : "") +
+        w.script(name),
+      {
+        timeout: name === "updates" ? 300000 : 90000,
+        signal,
+        maxBuffer: 16777216,
+      },
+    ),
   );
 }
 function updateCode(offer) {

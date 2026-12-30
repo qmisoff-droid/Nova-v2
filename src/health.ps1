@@ -21,6 +21,6 @@ $top = @(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object
 [pscustomobject]@{
  logs=$logs; storage=$storage; smart=$smart; net=$interfaces; processes=$top
  battery=$battery.EstimatedChargeRemaining; full=$full; design=$design
- automatic=(Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile
- pageMB=(Get-CimInstance Win32_PageFileUsage | Measure-Object AllocatedBaseSize -Sum).Sum
+ automatic=$system.AutomaticManagedPagefile
+ pageMB=$totalMB; pageFiles=$pageFiles; virtualization=$virtualization
 } | ConvertTo-Json -Depth 4 -Compress

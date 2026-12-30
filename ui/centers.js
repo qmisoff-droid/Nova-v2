@@ -309,7 +309,8 @@ function healthPanel() {
       "HeartPulse",
     ) +
     (h
-      ? panel(
+      ? virtualizationPanels(h) +
+        panel(
           "SMART · " + t("Счётчики накопителей", "Storage counters"),
           entries(
             h.storage,
@@ -828,3 +829,93 @@ document.addEventListener("input", (e) => {
     $("#devices").innerHTML = deviceRows();
   }
 });
+
+// Preserve null values. A guest Windows instance may not see the host's CPU flags.
+function virtualizationPanels(h) {
+  const v = h.virtualization;
+  if (!v) return "";
+  const yesNo = (value) =>
+    value === true ? t("Да", "Yes") : value === false ? t("Нет", "No") : na();
+  const flag = (value) =>
+    v.hypervisor && value === false
+      ? t("Не сообщается", "Not exposed")
+      : yesNo(value);
+  const statuses = [
+    t("Отключена", "Disabled"),
+    t("Настроена, не запущена", "Configured, not running"),
+    t("Работает", "Running"),
+  ];
+  const cpu = v.processors
+    .map(
+      (p) =>
+        row(esc(p.id || "CPU") + " · VT-x / AMD-V", flag(p.extensions)) +
+        row(t("Включено в прошивке", "Enabled in firmware"), flag(p.firmware)) +
+        row("SLAT", flag(p.slat)),
+    )
+    .join("");
+  const files =
+    h.pageFiles == null
+      ? note(na())
+      : h.pageFiles.length === 0
+        ? note(
+            t(
+              "Windows не сообщает об активных файлах подкачки.",
+              "Windows reported no active page files.",
+            ),
+          )
+        : h.pageFiles
+            .map(
+              (f) =>
+                row(esc(f.path || na()), count(f.allocated, " MB")) +
+                row(
+                  t("Используется / пик", "In use / peak"),
+                  count(f.used, " MB") + " / " + count(f.peak, " MB"),
+                ) +
+                row(t("Временный файл", "Temporary file"), yesNo(f.temporary)),
+            )
+            .join("");
+  return (
+    panel(
+      t("Виртуализация", "Virtualization"),
+      row(
+        t("Обнаружен гипервизор", "Hypervisor present"),
+        yesNo(v.hypervisor),
+      ) +
+        row(
+          t(
+            "Защита на основе виртуализации (VBS)",
+            "Virtualization-based security (VBS)",
+          ),
+          statuses[v.vbs] ?? na(),
+        ) +
+        row(
+          t("Целостность памяти активна", "Memory integrity running"),
+          yesNo(v.memoryIntegrity),
+        ) +
+        (cpu || note(na())) +
+        note(
+          t(
+            "Гипервизор может скрыть возможности процессора. Эти данные не определяют, установлен ли компонент Hyper-V. NOVA не меняет параметры UEFI или защиты.",
+            "A hypervisor may mask CPU flags. These readings cannot determine whether the Hyper-V feature is installed. NOVA leaves UEFI and security settings unchanged.",
+          ),
+        ),
+      "Cpu",
+    ) +
+    panel(
+      t("Файлы подкачки", "Page files"),
+      files +
+        note(
+          t(
+            "Показаны текущие значения Windows. Для большинства ПК оставьте автоматический выбор размера.",
+            "Current Windows readings. Keep system-managed sizing for most PCs.",
+          ),
+        ) +
+        btn(
+          "pagefile",
+          t("Открыть параметры Windows", "Open Windows settings"),
+          "ArrowUpRight",
+        ),
+      "Database",
+    )
+  );
+}
