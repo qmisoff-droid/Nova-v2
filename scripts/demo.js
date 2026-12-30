@@ -18,6 +18,8 @@
     const ram = clamp(46 + 2 * Math.sin(index * 0.18));
     return {
       time: timestamp,
+      novaMB: 328,
+      novaCPU: 0.6,
       disk: (100 * 543) / 953,
       gpuTemp: 52,
       cpu,
@@ -63,6 +65,82 @@
         boost: [1, 1],
       },
     },
+    network: { dns: true, latency: [2, 1, 1, 2] },
+    health: {
+      automatic: true,
+      pageMB: 8192,
+      pageFiles: [
+        {
+          path: "C:\\pagefile.sys",
+          allocated: 8192,
+          used: 768,
+          peak: 1536,
+          temporary: false,
+        },
+      ],
+      virtualization: {
+        processors: [
+          { id: "CPU0", extensions: true, firmware: true, slat: true },
+        ],
+        hypervisor: true,
+        vbs: 2,
+        memoryIntegrity: true,
+      },
+      storage: [
+        {
+          name: "NVMe SSD",
+          temp: 38,
+          wear: 4,
+          hours: 1782,
+          readErrors: 0,
+          writeErrors: 0,
+        },
+      ],
+      smart: [{ name: "NVMe SSD", predicted: false }],
+      net: [{ name: "Realtek Ethernet", status: "Up", speed: "2.5 Gbps" }],
+      processes: [
+        { name: "obs64", cpu: 8.2, ram: 0.72 * gib },
+        { name: "Discord", cpu: 2.1, ram: 0.49 * gib },
+        { name: "NOVA", cpu: 0.6, ram: 328 * 1024 ** 2 },
+      ],
+      logs: [
+        {
+          source: "Service Control Manager",
+          id: 7000,
+          time: "2026-12-29 11:52",
+        },
+      ],
+    },
+    apps: {
+      installed: {
+        "CPUID.CPU-Z": "2.15",
+        "7zip.7zip": "24.09",
+        "Microsoft.PowerToys": "0.92.0",
+      },
+      upgrades: { "7zip.7zip": "24.09", "Microsoft.PowerToys": "0.92.0" },
+    },
+    offers: [
+      {
+        id: "wifi",
+        hardware: "DEMO-WIFI",
+        title: "Intel · Wi-Fi 6E · 23.110",
+        accepted: true,
+      },
+    ],
+    backup: [
+      {
+        uid: "audio",
+        kind: "Audio",
+        name: "RealtekHD.inf",
+        hardware: "DEMO-AUDIO",
+      },
+      {
+        uid: "net",
+        kind: "Ethernet",
+        name: "rt640x64.inf",
+        hardware: "DEMO-LAN",
+      },
+    ],
     devices: [
       ["Display", "GeForce RTX 4070", "NVIDIA"],
       ["Net", "Ethernet Controller", "Realtek"],
@@ -72,13 +150,17 @@
       ["System", "B650 Chipset", "AMD"],
       ["USB", "USB Host Controller", "AMD"],
       ["SCSIAdapter", "Standard NVMe Controller", "Microsoft"],
-    ].map(([cls, Name, vendor]) => ({
+    ].map(([cls, Name, vendor], index) => ({
       Name,
       class: cls,
       vendor,
       provider: vendor,
       version: "DEMO · 1.0",
-      ids: ["DEMO"],
+      ids: [
+        "DEMO-" +
+          ["GPU", "LAN", "WIFI", "AUDIO", "BT", "CHIP", "USB", "NVME"][index],
+      ],
+      signed: true,
       ConfigManagerErrorCode: 0,
     })),
 
@@ -137,7 +219,32 @@
     },
     drivers: [],
     events: [],
-    history: [],
+    history: [
+      {
+        uid: "demo1",
+        id: "extensions",
+        before: 1,
+        value: 0,
+        date: now - 120000,
+        state: "done",
+      },
+      {
+        uid: "demo2",
+        id: "ads",
+        before: null,
+        value: 0,
+        date: now - 240000,
+        state: "done",
+      },
+      {
+        uid: "demo3",
+        id: "power",
+        before: preview.schemes.gaming,
+        value: preview.schemes.balanced,
+        date: now - 360000,
+        state: "done",
+      },
+    ],
   };
   window.nova = {
     async request(action, arg) {

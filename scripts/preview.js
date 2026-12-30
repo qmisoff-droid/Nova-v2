@@ -8,7 +8,7 @@ const { registry } = require("../src/windows");
 const catalog = require("../src/catalog.json"),
   licenses = require("../src/licenses.json");
 const read = (file) => fs.readFileSync(file, "utf8");
-const dir = "dist/preview";
+const dir = process.env.NOVA_PREVIEW_DIR || "dist/preview";
 fs.mkdirSync(dir, { recursive: true });
 const name = dir + "/NOVA-2.1.html";
 const url = pathToFileURL(path.resolve(name)).href;
@@ -104,7 +104,24 @@ async function run() {
       await p.waitForTimeout(360);
       const file = dir + "/NOVA-" + key + ".png";
       await p.screenshot({ path: file });
+      if (key === "diagnostics") {
+        for (const label of [
+          "Виртуализация",
+          "Файлы подкачки",
+          "pagefile.sys",
+          "SMART",
+        ]) {
+          if (!(await p.locator("#content").innerText()).includes(label))
+            throw Error("Missing " + label);
+        }
+      }
+      const extra = await p
+        .locator("#content")
+        .evaluate((el) => el.scrollHeight - el.clientHeight);
+      if (extra > 0)
+        await p.setViewportSize({ width: 1366, height: 850 + extra });
       const jpeg = await p.screenshot({ type: "jpeg", quality: 85 });
+      if (extra > 0) await p.setViewportSize({ width: 1366, height: 840 });
       shots.push(
         '<img alt="' +
           key +
