@@ -26,7 +26,13 @@ function Get-Candidate([string]$file) {
     if ($deviceClass -notin @('Net','Media','Bluetooth','Display','USB','SCSIAdapter','HDC','AudioEndpoint')) { return }
     $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($file)) $catalog)
     if ($signature.Status -ne 'Valid') { return }
-    [pscustomobject]@{file=$file; class=$deviceClass; hardware=$hardware; hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($file)
+        try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+        finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+    [pscustomobject]@{file=$file; class=$deviceClass; hardware=$hardware; hash=$digest}
 }
 if ($folder) {
     $items = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.inf' -Recurse -Depth 3 | ForEach-Object {
