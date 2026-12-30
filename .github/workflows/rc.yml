@@ -5,6 +5,7 @@ on:
     paths: ['release/candidate.txt']
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: windows-latest
@@ -20,7 +21,22 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: ./test/launch.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52643424638
+          name: NOVA-win32-x64
+          path: dist/legacy
+      - run: |
+          ./test/launch.ps1 -Exe ".\dist\legacy\NOVA.exe" -Warmup 1
+          $legacy = Join-Path $env:APPDATA NOVA
+          if (!(Test-Path $legacy)) { throw "Previous profile not found" }
+          $journal = Join-Path $legacy changes.json
+          Set-Content $journal '[{"id":"game","uid":"94040d27-2153-42d2-b2be-451b766e7cab","before":null,"value":1,"state":"undone","date":1}]' -Encoding utf8NoBOM
+          $before = (Get-FileHash $journal).Hash
+          $env:NOVA_CI_CAPTURE = "1"
+          ./test/launch.ps1
+          if ((Get-FileHash $journal).Hash -ne $before) { throw "Journal migration" }
       - run: npm run preview
       - run: ./scripts/candidate.ps1
       - uses: actions/upload-artifact@v4

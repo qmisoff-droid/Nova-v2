@@ -62,6 +62,10 @@ let state = { values: {}, inventory: {}, events: [], history: [], latest: {} },
   bench = "cpu";
 const selected = new Set();
 const pages = () => ({
+  frames: ["Gamepad2", "FrameLab"],
+  insights: ["Activity", t("Наблюдение","Insights")],
+  recovery: ["ShieldCheck", t("Восстановление","Recovery")],
+  advisor: ["Lightbulb", t("Рекомендации","Advisor")],
   home: ["LayoutDashboard", t("Обзор", "Overview")],
   setup: ["WandSparkles", t("Мастер настройки", "Setup wizard")],
   tweaks: ["SlidersHorizontal", t("Оптимизация", "Optimization")],
@@ -98,12 +102,14 @@ function sidebar() {
     const [ico, label] = pages()[id];
     return `<button title="${label}" data-action="go:${id}" class="nav ${id === page ? "active" : ""}">${icon(ico, 19)}<span>${label}</span></button>`;
   };
+  const oldScroll = $("aside").scrollTop;
   $("aside").innerHTML =
     `<div class="brand"><svg viewBox="0 0 42 36" width="38" height="34"><defs><linearGradient id="brand"><stop stop-color="#fff"/><stop offset="1" stop-color="var(--pink)"/></linearGradient></defs><path fill="url(#brand)" d="M1 32 12 4h8l10 17L36 4h6L32 32h-7L14 14 8 32Z"/><path fill="var(--pink)" d="m11 32 5-13 4 7-2 6z"/></svg><strong>NOVA</strong>${ib("fold", "PanelLeft", t("Меню", "Menu"))}</div>
- <div class="navlabel">${t("Главное", "Main")}</div>${["home", "setup", "tweaks", "store"].map(nav).join("")}
- <div class="navlabel">${t("Инструменты", "Tools")}</div>${["power", "driverCenter", "diagnostics", "history", "bench"].map(nav).join("")}
+ <div class="navlabel">${t("Главное", "Main")}</div>${["home","advisor","setup","tweaks","store"].map(nav).join("")}
+ <div class="navlabel">${t("Инструменты", "Tools")}</div>${["frames","insights","power","driverCenter","diagnostics","recovery","history","bench"].map(nav).join("")}
  <div class="spacer"></div>${nav("settings")}
- <div class="version"><i></i><span>NOVA OS Toolkit</span><small>v2.1</small></div>`;
+ <div class="version"><i></i><span>NOVA OS Toolkit</span><small>v3.0 RC</small></div>`;
+  $("aside").scrollTop=oldScroll;
 }
 function heading() {
   const alert = problems().length + state.events.filter((e) => !e.ok).length;
@@ -116,6 +122,9 @@ function heading() {
  <div class="subtitle">${esc(state.latest.host)}<em>·</em>${esc(state.inventory.windows || (state.windows ? (state.events.some((e) => e.action === "scan" && !e.ok) ? na() : t("Загрузка Windows…", "Loading Windows…")) : t("Режим просмотра", "Preview mode")))}</div></div>
  <div class="spacer"></div>
  ${alert ? btn("notifications", alert + " " + t("увед.", "alerts"), "TriangleAlert", "warn chip") : scanned ? btn("notifications", t("Нет предупреждений", "No alerts"), "ShieldCheck", "status chip") : ""}
+ ${miniMode?ib("desk:mini","PanelsTopLeft",t("Развернуть","Restore"),"round"):""}
+ ${ib("commands","Search",t("Поиск · Ctrl K","Search · Ctrl K"),"round")}
+ ${page==="home"?ib("workspace","PanelsTopLeft",t("Виджеты","Widgets"),"round"):""}
  ${ib("scan", "RefreshCw", t("Обновить", "Refresh"), "round " + (job?.action === "scan" ? "spin" : ""))}
  ${ib("notifications", "Bell", t("Уведомления", "Notifications"), "round " + (alert ? "dot" : ""))}
  <div class="window">${ib("win:min", "Minus", t("Свернуть", "Minimize"))}${ib("win:max", "Square", t("Развернуть", "Maximize"))}${ib("win:close", "X", t("Закрыть", "Close"))}</div>`;
@@ -311,6 +320,10 @@ function render(reset = false) {
   const root = $("#content");
   root.innerHTML = {
     home,
+    frames: framesView,
+    insights: insightsView,
+    recovery: recoveryView,
+    advisor: advisorView,
     setup: wizardView,
     tweaks: tuning,
     power: powerPage,
@@ -340,10 +353,11 @@ function render(reset = false) {
         { opacity: 0.3, transform: "translateY(5px)" },
         { opacity: 1, transform: "none" },
       ],
-      { duration: 225 },
+      { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 225 },
     );
   }
   if (page === "home") {
+    arrangeWidgets();
     ribbon($("#ribbon"));
     draw();
     $("#chart").onmousemove = (e) => {
@@ -819,7 +833,7 @@ function settings() {
         ),
       ) +
       item(
-        "NOVA OS Toolkit · 2.1.0",
+        "NOVA OS Toolkit · 3.0.0-rc.1",
         t(
           "Настройки и журнал сохраняются на этом ПК. Телеметрия не отправляется.",
           "Preferences and history stay on this PC. No telemetry is sent.",
@@ -861,8 +875,9 @@ async function request(action, arg) {
         (errors()[result.error] || errors().failed) +
         more,
     );
-    return false;
+    return ["insights","frames","recovery"].includes(action) ? null : false;
   }
+  if (["insights","frames","recovery"].includes(action)) return result.data;
   if (action === "export" && !result.data) return false;
   if (!["open", "site", "pagefile", "window", "cancel"].includes(action))
     toast(
@@ -886,12 +901,12 @@ function review(data) {
   const expected = { ...state.values };
   modal(
     t("Применить изменения?", "Apply changes?"),
-    changeRows(changed) +
+    changeRows(changed) + recoveryTrialControls(changed) +
       `<p>${t("Для части настроек потребуется повторный вход. Откат доступен в истории.", "Some changes require signing in again. Undo is available in History.")}</p><label><input id="checkpoint" type="checkbox"> ${t("Сначала создать точку восстановления (UAC)", "Create a restore point first (UAC)")}</label>`,
     t("Применить", "Apply"),
     async () => {
       if ($("#checkpoint").checked && !(await request("restore"))) return;
-      await request("apply", { changes: changed, expected });
+      await recoveryApply(changed, expected);
     },
   );
 }
@@ -901,7 +916,7 @@ function showTask() {
     : "";
 }
 function refresh() {
-  if ($("#search") === document.activeElement) {
+  if ($("#content input:focus, #content select:focus, #content textarea:focus")) {
     heading();
     return;
   }
@@ -954,7 +969,14 @@ document.addEventListener("click", async (e) => {
   if (!button || button.disabled) return;
   const [action, arg] = button.dataset.action.split(":");
   const close = () => $("dialog").close();
+  const key = button.dataset.action.slice(action.length + 1);
   switch (action) {
+    case "frame": return framesAction(key);
+    case "insight": return insightsAction(key);
+    case "recover": return recoveryAction(key);
+    case "commands": return commandMenu();
+    case "workspace": return widgetMenu();
+    case "desk": return deskAction(key);
     case "go":
       if (arg === "setup" && !wizardDone) {
         chooseScenario(scenario);
@@ -970,7 +992,9 @@ document.addEventListener("click", async (e) => {
       )
         request("devices");
       hover = null;
-      return render(true);
+      render(true);
+      if (state.windows && arg==="insights") return insightsAction("refresh");
+      return;
     case "win":
       return request("window", arg);
     case "dismiss":
@@ -991,7 +1015,7 @@ document.addEventListener("click", async (e) => {
           .filter((e) => !e.ok)
           .map(
             (e) =>
-              actions()[e.action] +
+              (actions()[e.action] || esc(e.action)) +
               " · " +
               (errors()[e.detail] || e.detail || errors().failed),
           ),
@@ -1080,7 +1104,9 @@ document.addEventListener("click", async (e) => {
         () => request(action),
       );
     case "export":
-      return request(action, page === "setup" ? sessionStart : 0);
+      return modal(t("Полный отчёт","Full report"),
+        "<p>"+t("В отчёте могут быть имя ПК, устройства, процессы и события. Для передачи другим людям выберите обезличенную сводку.","The report can contain host, device, process and event data. Use the private summary for sharing.")+"</p>"+btn("recover:preview",t("Обезличенная сводка","Private summary"),"Lock"),
+        t("Сохранить полный JSON","Save full JSON"),()=>request("export", page === "setup" ? sessionStart : 0));
     case "scan":
     case "open":
     case "cancel":

@@ -5,6 +5,7 @@ while ($true) {
     $temp = $null
     $gpuTemp = $null
     if ($provider) {
+        $fans = @(Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Fan'" | Select-Object -First 8 Identifier,Name,Value)
         $gpuTemp = (Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature' AND Name='GPU Core'" | Select-Object -First 1).Value
         $temp = (Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature' AND (Name='CPU Package' OR Name='CPU Core #1')" | Select-Object -First 1).Value
     }
@@ -27,6 +28,7 @@ while ($true) {
         $up = ($net | Measure-Object BytesSentPersec -Sum).Sum
     }
     $result = [pscustomobject]@{
+        fans=$fans; sensorAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         gpu=$load; temp=$temp; gpuTemp=$gpuTemp
         mhz=(Get-CimInstance Win32_Processor | Select-Object -First 1).CurrentClockSpeed
         vram=$vram; down=$down; up=$up

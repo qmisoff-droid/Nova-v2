@@ -1285,3 +1285,39 @@ select {
   height: 165px;
   margin-bottom: 12px;
 }
+/* NOVA 3: fit the main tools in a standard notebook window. */
+aside .nav {min-height:36px;padding:8px 11px;flex-shrink:0}
+aside .navlabel{margin-top:11px}
+aside .brand,aside .version{flex-shrink:0}
+.nav.active{box-shadow:inset 3px 0 var(--pink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.dashboard [hidden]{display:none!important}
+.dashboard.custom{grid-template-rows:none;grid-auto-flow:row dense;grid-auto-rows:minmax(195px,auto);align-content:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard.custom .plot{min-height:310px}
+.dashboard.custom .wide,.dashboard.custom .plot{grid-column:1/-1}
+.widgetRow{cursor:grab}
+#cmdResults{display:grid;gap:6px;margin-top:12px}
+#cmdInput{width:100%;margin-top:5px}
+#cmdResults button:first-child{border-color:var(--pink)}
+.floating aside,.floating header>:not(.window,.spacer,[data-action="desk:mini"]),.floating #task{display:none!important}
+.floating #frame{display:block;height:100vh;padding:8px}
+.floating main{height:100%;padding:0}
+.floating header{min-height:46px}
+.floating #metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.floating .metric{padding:10px}
+.floating .ring{width:40px}
+.floating .dashboard{min-height:0}
+@media(max-height:810px){aside .nav{min-height:33px;padding-block:6px}aside .navlabel{margin-top:6px}}
+@media(max-width:1130px){header .chip{display:none}}
+@media(max-width:750px){
+ .dashboard.custom{grid-template-columns:1fr}
+ header .chip,header [data-action=scan],header [data-action=notifications]{display:none}
+ header{flex-wrap:wrap}
+ header .heading{flex:1;min-width:145px}
+ .preview-mark{font-size:10px}
+ .hero .heroCopy{width:100%}
+ .panel{overflow-wrap:anywhere}
+ .item .actions{max-width:100%}
+ .panel input,.panel select,dialog select{max-width:100%}
+}
+@media(prefers-reduced-motion: reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

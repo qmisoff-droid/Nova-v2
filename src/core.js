@@ -84,7 +84,7 @@ function store(folder) {
 function journal(adapter, db) {
   const { data } = db;
   const save = () => db.save();
-  async function change(id, value, undoId, expected) {
+  async function change(id, value, undoId, expected, groupId) {
     validate(id, value, !!undoId);
     const before = await adapter.read(id);
     validate(id, before, true);
@@ -105,6 +105,7 @@ function journal(adapter, db) {
       before,
       value,
       uid: randomUUID(),
+      ...(groupId ? {groupId} : {}),
       date: Date.now(),
       state: "pending",
       undoId,
