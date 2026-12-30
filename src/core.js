@@ -135,7 +135,9 @@ function journal(adapter, db) {
     return true;
   }
   async function recover() {
-    for (const entry of data.filter((e) => e.state === "pending")) {
+    const pending = data.filter((e) => e.state === "pending");
+    if (!pending.length) return;
+    for (const entry of pending) {
       validate(entry.id, entry.value, !!entry.undoId);
       const current = await adapter.read(entry.id);
       if (current === entry.value) {

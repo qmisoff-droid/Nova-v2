@@ -26,3 +26,14 @@ test("BlackBox persists across abrupt close, bounded, clear leaves unrelated dat
  assert.equal(db.prepare("SELECT n FROM unrelated").get().n,1);
  next.close();
 });
+test("2.1 journal preserves original bytes on read-only startup",async t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),"nova-upgrade-"));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const core=require("../src/core");
+  const file=path.join(folder,"changes.json");
+  const raw='[{"id":"game","uid":"94040d27-2153-42d2-b2be-451b766e7cab","before":null,"value":1,"state":"undone","date":1}]\r\n';
+  fs.writeFileSync(file,raw);
+  const store=core.store(folder);
+  await core.journal({},store).recover();
+  assert.equal(fs.readFileSync(file,"utf8"),raw);
+});
