@@ -110,7 +110,7 @@ function recoveryView() {
       .join("");
   const card = (g) => {
     const canUndo =
-      g.items.some((e) => e.state === "done") && (!active || active === g);
+      g.items.some((e) => ["done", "pending"].includes(e.state)) && (!active || active === g);
     const trialEnds =
       active !== g
         ? ""
@@ -288,11 +288,12 @@ async function recoveryAction(key) {
       ? t("Оставить настройки?", "Keep settings?")
       : t("Вернуть группу?", "Undo group?"),
     group.items
-      .filter((e) => e.state === "done")
+      .filter((e) => e.state === "done" || (!keep && e.state === "pending"))
       .map((e) =>
         row(
           esc(definitions()[e.id]?.[1] || e.id),
-          valueLabel(e.id, e.value) +
+          (e.state === "pending" ? t("Не проверено · ", "Unverified · ") : "") +
+            valueLabel(e.id, e.value) +
             (keep ? "" : " → " + valueLabel(e.id, e.before)),
         ),
       )

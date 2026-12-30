@@ -189,3 +189,77 @@ test("native rescue refuses malformed data without rewriting or applying anythin
   assert.ok(notified);
   assert.equal(fs.readFileSync(file, "utf8"), "[bad");
 });
+
+
+test("abrupt exit during a write: recover independent settings and retry unreadable ones", async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "nova-crash-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  // Leave SQLite, trial.active and changes.json exactly as at process death.
+  const child = require("node:child_process").spawnSync(process.execPath, ["-e", `
+    const fs = require("node:fs");
+    const core = require("./src/core");
+    const { createRecovery } = require("./src/recovery");
+    const folder = process.argv[1];
+    const log = core.store(folder);
+    const state = { game: null, glass: 1 };
+    const adapter = {
+      read: async k => state[k],
+      write: async (k, v) => {
+        state[k] = v;
+        fs.writeFileSync(folder + "/settings.json", JSON.stringify(state));
+        if (k === "glass") process.exit(73);
+      }
+    };
+    createRecovery({
+      folder, adapter, changes: core.journal(adapter, log),
+      getState: () => ({ history: log.data }), watcher: async () => null
+    }).apply({
+      changes: { game: 1, glass: 0 }, expected: { game: null, glass: 1 }, trial: "15"
+    }).catch(err => { console.error(err); process.exit(1); });
+  `, folder], { cwd: path.join(__dirname, ".."), encoding: "utf8", timeout: 15000 });
+  assert.equal(child.status, 73, child.stderr);
+  const state = JSON.parse(fs.readFileSync(path.join(folder, "settings.json")));
+  const log = core.store(folder);
+  assert.equal(log.data[0].state, "pending");
+  const id = log.data[0].groupId;
+  let unavailable = true;
+  const adapter = {
+    async read(k) {
+      if (unavailable && k === "glass") throw Error("offline");
+      return state[k];
+    },
+    async write(k, v) { state[k] = v; },
+  };
+  const changes = core.journal(adapter, log);
+  const controller = createRecovery({
+    folder, adapter, changes, getState: () => ({ history: log.data }),
+  });
+  try {
+    await controller.resume();
+    assert.deepEqual(state, { game: null, glass: 0 });
+    assert.equal((await controller.request({ op: "list" })).groups[0].status, "conflict");
+    unavailable = false;
+    await assert.rejects(changes.change("glass", 1), /Conflict/);
+    const result = await controller.request({ op: "rollback", id });
+    assert.equal(result.groups[0].status, "restored");
+    assert.deepEqual(state, { game: null, glass: 1 });
+    assert.ok(checkJournal(core.store(folder).data));
+    assert.ok(!fs.existsSync(path.join(folder, "trial.active")));
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("failed reads and third-party values leave the pending journal byte-identical", async (t) => {
+  const { folder, log, options, adapter } = fixture(t);
+  const file = path.join(folder, "changes.json");
+  log.data.push({ id: "glass", before: 1, value: 0, state: "pending" });
+  const raw = JSON.stringify(log.data) + "\r\n";
+  fs.writeFileSync(file, raw);
+  adapter.read = async () => { throw Error("offline"); };
+  await options.changes.recover();
+  adapter.read = async () => null;
+  await options.changes.recover();
+  assert.equal(fs.readFileSync(file, "utf8"), raw);
+  assert.equal(log.data[0].state, "pending");
+});

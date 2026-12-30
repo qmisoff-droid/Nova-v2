@@ -86,6 +86,9 @@ function journal(adapter, db) {
   const save = () => db.save();
   async function change(id, value, undoId, expected, groupId) {
     validate(id, value, !!undoId);
+    // Never stack another write on top of an unresolved change or undo.
+    if (data.some((e) => e.id === id && e.state === "pending"))
+      throw Error("Conflict");
     const before = await adapter.read(id);
     validate(id, before, true);
     if (expected !== undefined && before !== expected) throw Error("Conflict");
@@ -136,18 +139,25 @@ function journal(adapter, db) {
   }
   async function recover() {
     const pending = data.filter((e) => e.state === "pending");
-    if (!pending.length) return;
+    let dirty = false;
     for (const entry of pending) {
       validate(entry.id, entry.value, !!entry.undoId);
-      const current = await adapter.read(entry.id);
+      let current;
+      try {
+        current = await adapter.read(entry.id);
+      } catch {
+        // Keep this row pending. Other settings can still be reconciled.
+        continue;
+      }
       if (current === entry.value) {
         entry.state = "done";
         const original =
           entry.undoId && data.find((e) => e.uid === entry.undoId);
         if (original) original.state = "undone";
       } else if (current === entry.before) entry.state = "failed";
+      if (entry.state !== "pending") dirty = true;
     }
-    save();
+    if (dirty) save();
   }
   return {
     change,

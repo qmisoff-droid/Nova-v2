@@ -1,7 +1,7 @@
 name: NOVA Windows x64
 on:
   push:
-    branches: [main]
+    branches: [main, nova-3-rc]
   workflow_dispatch:
 permissions:
   contents: read

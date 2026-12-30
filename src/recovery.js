@@ -368,6 +368,7 @@ function createRecovery({
         mark.run("kept", arg.id);
         disarm();
       } else if (arg.op === "rollback" && (!trial || trial.id === arg.id)) {
+        await changes.recover();
         await rollback(arg.id);
       } else throw Error("Unsupported");
       await refresh();
