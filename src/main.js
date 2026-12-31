@@ -43,6 +43,7 @@ const targets = {
   game: "gaming-gamemode",
   power: "powersleep",
 };
+let insights, timeline, recovery, frames, reverting = false;
 let win,
   db,
   adapter,
@@ -104,6 +105,10 @@ function tick() {
     space,
     ...(Date.now() - lastSensor < 6000 ? sensors : {}),
   };
+  if (insights) {
+    try { insights.tick(latest); }
+    catch { if (!extra.timelineError) log("insights",false); extra.timelineError=true; }
+  }
   send("sample", latest);
 }
 function snapshot() {
@@ -137,7 +142,7 @@ async function operate(action, arg) {
     job?.abort();
     return;
   }
-  if (job) throw Error("Busy");
+  if (job || recovery?.busy()) throw Error("Busy");
   const controller = new AbortController();
   job = controller;
   const { signal } = controller;
@@ -222,7 +227,7 @@ async function operate(action, arg) {
       }
     } else if (action === "apply" || action === "undo") {
       try {
-        if (action === "undo") await changes.undo(arg);
+        if (action === "undo") await recovery.undo(arg);
         else {
           const list = Object.entries(arg.changes);
           if (!list.length) throw Error("Empty");
@@ -243,11 +248,7 @@ async function operate(action, arg) {
               throw Error("Unsupported");
             core.validate(key, arg.expected[key], true);
           }
-          for (const [i, [key, value]] of list.entries()) {
-            signal.throwIfAborted();
-            progress(i, list.length, key);
-            await changes.change(key, value, undefined, arg.expected[key]);
-          }
+          await recovery.apply(arg,signal,progress);
         }
       } finally {
         await loadSettings();
@@ -315,7 +316,28 @@ async function request(action, arg) {
       schemes: core.schemes,
       latest,
     };
+  if (action === "frames" || action === "insights" || action === "recovery") {
+    if (!isWindows) throw Error("Windows");
+    if (action === "recovery" && (job || reverting)) throw Error("Busy");
+    const result = action === "frames" ? await frames(arg)
+      : action === "insights" ? await insights.request(arg) : await recovery.request(arg);
+    return {result};
+  }
   if (action === "window") {
+    if (arg === "pin") { win.setAlwaysOnTop(!win.isAlwaysOnTop()); return win.isAlwaysOnTop(); }
+    if (arg === "mini") {
+      if (!extra.bounds) {
+        extra.bounds = win.getBounds();
+        if (win.isMaximized()) win.unmaximize();
+        win.setMinimumSize(360,280);
+        win.setSize(480,380);
+        win.setAlwaysOnTop(true);
+      } else {
+        win.setMinimumSize(880,660);
+        win.setBounds(extra.bounds); delete extra.bounds; win.setAlwaysOnTop(false);
+      }
+      return !!extra.bounds;
+    }
     if (arg === "close") win.close();
     if (arg === "min") win.minimize();
     if (arg === "max") win.isMaximized() ? win.unmaximize() : win.maximize();
@@ -349,6 +371,9 @@ async function request(action, arg) {
 }
 async function start() {
   const folder = app.getPath("userData");
+  if (process.argv.includes("--rescue")) {
+    await require("./rescue").rescue({app,dialog,folder}); app.quit(); return;
+  }
   db = core.store(folder);
   adapter = windows.settings(app);
   changes = core.journal(adapter, db);
@@ -370,6 +395,18 @@ async function start() {
       devTools: !app.isPackaged,
     },
   });
+  if (isWindows) {
+    const getState = () => ({...snapshot(),latest});
+    const options = {folder,win,dialog,changes,adapter,getState,refresh:loadSettings,isBusy:()=>!!job};
+    try {
+      timeline = require("./timeline").openTimeline(folder);
+      insights = require("./insights").createInsights({...options,db:timeline,
+        getContext:()=>({...getState(),busy:!!job,lastSensor})});
+    } catch { extra.timelineError=true; log("insights",false); }
+    recovery = require("./recovery").createRecovery({...options,db:timeline});
+    frames = require("./frames").createFrames({...options,db:timeline});
+    await recovery.resume();
+  }
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
@@ -405,9 +442,15 @@ async function start() {
     }
   });
   win.on("close", (e) => {
-    if (job) {
+    if (reverting || recovery?.busy() || job) {
       e.preventDefault();
-      send("busy");
+      send("busy"); return;
+    }
+    if (recovery?.hasTrial()) {
+      e.preventDefault(); reverting=true;
+      recovery.close().then(()=>{reverting=false; if (!recovery.hasTrial()) win.close();
+        else dialog.showErrorBox("NOVA","Проверьте восстановление / Review recovery");})
+        .catch(()=>{reverting=false; dialog.showErrorBox("NOVA","Проверьте восстановление / Review recovery");});
     }
   });
   win.once("ready-to-show", () => win.show());
@@ -419,7 +462,17 @@ async function start() {
       sensors = s;
       lastSensor = Date.now();
     });
-    scan().catch(() => log("scan", false));
+    scan().then(async()=>{
+      // Only a hosted CI fixture is photographed. Suppress the host identifier.
+      if (process.env.GITHUB_ACTIONS!=="true" || process.env.NOVA_CI_CAPTURE!=="1" ||
+          !["ru","en"].includes(process.env.NOVA_LANGUAGE) || !process.env.RUNNER_TEMP) return;
+      await win.webContents.insertCSS(".subtitle{visibility:hidden!important}");
+      await new Promise(resolve=>setTimeout(resolve,500));
+      if (!win.isDestroyed()) {
+        const image=await win.webContents.capturePage();
+        if (!image.isEmpty()) fs.writeFileSync(path.join(process.env.RUNNER_TEMP,"NOVA-Windows-"+process.env.NOVA_LANGUAGE+".png"),image.toPNG());
+      }
+    }).catch(() => log("scan", false));
     loadSettings().catch(() => log("settings", false));
   }
 }
@@ -432,6 +485,7 @@ else {
   app.on("window-all-closed", () => {
     clearInterval(timer);
     stopSensors?.();
+    insights?.close(); recovery?.dispose?.(); frames?.close?.(); timeline?.close();
     app.quit();
   });
   app

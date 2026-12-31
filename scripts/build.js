@@ -15,6 +15,7 @@ async function build() {
     ignore:
       /^\/(?:node_modules|test|scripts|\.github|dist|\.git|docs|README\.md|package-lock\.json)(\/|$)/,
   });
+  require("node:fs").copyFileSync("scripts/NOVA-Rescue.cmd", folder+"/NOVA-Rescue.cmd");
   console.log(folder);
 }
 build().catch((e) => {

@@ -10,7 +10,7 @@ const catalog = require("../src/catalog.json"),
 const read = (file) => fs.readFileSync(file, "utf8");
 const dir = process.env.NOVA_PREVIEW_DIR || "dist/preview";
 fs.mkdirSync(dir, { recursive: true });
-const name = dir + "/NOVA-2.1.html";
+const name = dir + "/NOVA-3.0.0-rc.1.html";
 const url = pathToFileURL(path.resolve(name)).href;
 const demo =
   "const preview=" +
@@ -25,7 +25,7 @@ const css =
       fs.readFileSync("ui/assets/" + font + ".woff2").toString("base64") +
       ")",
   ) + read("scripts/mobile.css");
-const js = ["assets/icons", "visuals", "centers", "app"]
+const js = ["assets/icons", "visuals", "centers", "workspace", "frames","insights","recovery","app"]
   .map((n) => read("ui/" + n + ".js"))
   .join("\n;\n")
   .replace(
@@ -87,6 +87,7 @@ async function run() {
     const shots = [];
     for (const key of [
       "home",
+      "advisor","frames","insights","recovery",
       "setup",
       "tweaks",
       "power",
@@ -131,12 +132,30 @@ async function run() {
       );
     }
     await click("go:home");
+    await p.keyboard.press("Control+k");
+    await p.locator("#cmdInput").fill("fps");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector('aside .active[data-action="go:frames"]');
+    await click("go:home");
+    await click("workspace");
+    await click("desk:layout:focus");
+    await click("dismiss");
+    await click("workspace");
+    await click("desk:layout:default");
+    await click("dismiss");
     for (const key of ["cpu", "gpu", "ram", "disk", "all"]) {
       await click("detail:" + key);
       if (!(await p.locator("dialog #liveData .row").count()))
         throw Error("Details missing " + key);
       await click("dismiss");
     }
+    await click("go:insights");
+    for (const id of ["system","resources","watch","logs","history","record"]) await click("insight:tab-"+id);
+    await click("go:frames");
+    for (const id of ["history","proof","launch","capture"]) await click("frame:tab-"+id);
+    await click("go:advisor");
+    await p.locator('[data-action^="desk:vote:"]').first().click();
+    await click("desk:forget");
     await click("go:settings");
     await click("theme:light");
     await click("lang:en");
@@ -179,11 +198,11 @@ async function run() {
     await p.waitForSelector("#gallery", { state: "detached" });
     const staticPage = await browser.newPage({ javaScriptEnabled: false });
     await staticPage.goto(url);
-    if ((await staticPage.locator("#gallery img").count()) !== 10)
+    if ((await staticPage.locator("#gallery img").count()) !== 14)
       throw Error("Static gallery missing");
     if (errors.length) throw Error(errors.join("\n"));
     console.log(
-      "10 screens, offline gallery, RU/EN, wizard, store, power and devices OK",
+      "14 screens, offline gallery, RU/EN, wizard, store, power and devices OK",
     );
   } finally {
     await browser.close();
